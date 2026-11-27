@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-import { INSERT_ITEM, SCHEMA, SELECT_ITEMS } from './sql';
+import { buildSearch, SCHEMA, UPSERT_ITEM, upsertParams, type NewItem } from './sql';
 
 export type Item = {
   id: string;
@@ -22,10 +22,13 @@ export function getDb(): Promise<SQLite.SQLiteDatabase> {
   return opened;
 }
 
-export async function insertItem(db: SQLite.SQLiteDatabase, item: Item): Promise<void> {
-  await db.runAsync(INSERT_ITEM, item.id, item.url, item.text, item.savedAt);
+/** 取り込みと手動追加の共通の登録。同じ正規化 URL は新しい項目を作らず更新する。 */
+export async function saveItem(db: SQLite.SQLiteDatabase, item: NewItem): Promise<void> {
+  await db.runAsync(UPSERT_ITEM, ...upsertParams(item));
 }
 
-export function listItems(db: SQLite.SQLiteDatabase): Promise<Item[]> {
-  return db.getAllAsync<Item>(SELECT_ITEMS);
+/** 検索語が空なら全件。保存日時の新しい順。 */
+export function searchItems(db: SQLite.SQLiteDatabase, query: string): Promise<Item[]> {
+  const { sql, params } = buildSearch(query);
+  return db.getAllAsync<Item>(sql, params);
 }

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AppState, FlatList, Linking, Pressable, StyleSheet, Text } from 'react-native';
+import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getDb, listItems, type Item } from '../db';
+import { getDb, saveItem, searchItems, type Item } from '../db';
 import { lang, strings } from '../i18n';
 import { importInbox } from '../inbox/import';
 import { formatSavedDate } from '../lib/date';
-import { fontSize, spacing, usePalette } from '../theme';
+import { urlFromInput } from '../lib/url';
+import { newId } from '../lib/uuid';
+import { fontSize, radius, spacing, usePalette } from '../theme';
 
 function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -19,6 +21,12 @@ export default function HomeScreen() {
 
   const [now, setNow] = useState(() => Date.now());
   const [reloadCount, setReloadCount] = useState(0);
+  const [version, setVersion] = useState(0);
+  const [input, setInput] = useState('');
+
+  // URL ならば保存の対象、それ以外は検索語（D24）。
+  const urlToSave = urlFromInput(input);
+  const searchTerm = urlToSave ? '' : input;
 
   // アプリが前面に戻るたびに取り込み直す。
   useEffect(() => {
@@ -32,28 +40,50 @@ export default function HomeScreen() {
     let cancelled = false;
     (async () => {
       const messages: string[] = [];
-      let loaded: Item[] | null = null;
       try {
         const db = await getDb();
-        try {
-          const report = await importInbox(db);
-          messages.push(...report.failures.map(strings.importFailed));
-        } catch (e) {
-          messages.push(describe(e));
-        }
-        loaded = await listItems(db);
+        const report = await importInbox(db);
+        messages.push(...report.failures.map(strings.importFailed));
       } catch (e) {
         messages.push(describe(e));
       }
       if (cancelled) return;
-      if (loaded) setItems(loaded);
       setErrors(messages);
-      setNow(Date.now());
+      setVersion((n) => n + 1);
     })();
     return () => {
       cancelled = true;
     };
   }, [reloadCount]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const loaded = await searchItems(await getDb(), searchTerm);
+        if (cancelled) return;
+        setItems(loaded);
+        setNow(Date.now());
+      } catch (e) {
+        if (!cancelled) setErrors([describe(e)]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [version, searchTerm]);
+
+  const save = async () => {
+    if (!urlToSave) return;
+    try {
+      await saveItem(await getDb(), { id: newId(), url: urlToSave, text: '', savedAt: Date.now() });
+      setInput('');
+      setErrors([]);
+      setVersion((n) => n + 1);
+    } catch (e) {
+      setErrors([describe(e)]);
+    }
+  };
 
   const open = async (url: string) => {
     try {
@@ -70,8 +100,35 @@ export default function HomeScreen() {
           {message}
         </Text>
       ))}
+      <View style={styles.inputRow}>
+        <TextInput
+          value={input}
+          onChangeText={setInput}
+          onSubmitEditing={save}
+          placeholder={strings.searchPlaceholder}
+          placeholderTextColor={palette.textSecondary}
+          autoCapitalize="none"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          returnKeyType={urlToSave ? 'done' : 'search'}
+          style={[styles.input, { backgroundColor: palette.surface, color: palette.text }]}
+        />
+        {urlToSave && (
+          <Pressable
+            onPress={save}
+            accessibilityRole="button"
+            style={[styles.saveButton, { backgroundColor: palette.accent }]}>
+            <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
+          </Pressable>
+        )}
+      </View>
+      {searchTerm.trim() !== '' && items.length === 0 && (
+        <Text style={[styles.empty, { color: palette.textSecondary }]}>{strings.noMatches}</Text>
+      )}
       <FlatList
         data={items}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <Pressable
@@ -97,6 +154,27 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.medium,
+    paddingHorizontal: spacing.large,
+    paddingVertical: spacing.medium,
+  },
+  input: {
+    flex: 1,
+    fontSize: fontSize.body,
+    borderRadius: radius,
+    paddingHorizontal: spacing.large,
+    paddingVertical: spacing.medium + spacing.small,
+  },
+  saveButton: {
+    borderRadius: radius,
+    paddingHorizontal: spacing.large,
+    paddingVertical: spacing.medium + spacing.small,
+  },
+  saveLabel: { fontSize: fontSize.body, fontWeight: '600' },
+  empty: { fontSize: fontSize.body, padding: spacing.large, textAlign: 'center' },
   error: { fontSize: fontSize.small, padding: spacing.large },
   row: {
     paddingHorizontal: spacing.large,

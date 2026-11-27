@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 
-import { INSERT_ITEM, SCHEMA, SELECT_ITEMS } from './sql';
+import { buildSearch, SCHEMA, SELECT_ITEMS, UPSERT_ITEM, upsertParams } from './sql';
 
 function openDb() {
   const db = new DatabaseSync(':memory:');
@@ -8,7 +8,22 @@ function openDb() {
   return db;
 }
 
-describe('SQL', () => {
+type Db = ReturnType<typeof openDb>;
+
+let counter = 0;
+function save(db: Db, url: string, text: string, savedAt: number, id = `id-${counter++}`) {
+  db.prepare(UPSERT_ITEM).run(...upsertParams({ id, url, text, savedAt }));
+}
+
+function search(db: Db, query: string): string[] {
+  const { sql, params } = buildSearch(query);
+  return db
+    .prepare(sql)
+    .all(...params)
+    .map((r) => r.url as string);
+}
+
+describe('スキーマと登録', () => {
   it('スキーマは何度流してもよい', () => {
     const db = openDb();
     expect(() => db.exec(SCHEMA)).not.toThrow();
@@ -16,20 +31,119 @@ describe('SQL', () => {
 
   it('登録した項目を保存日時の新しい順に返す', () => {
     const db = openDb();
-    const insert = db.prepare(INSERT_ITEM);
-    insert.run('a', 'https://example.com/old', '', 1000);
-    insert.run('b', 'https://example.com/new', 'メモ', 3000);
-    insert.run('c', 'https://example.com/mid', '', 2000);
+    save(db, 'https://example.com/old', '', 1000);
+    save(db, 'https://example.com/new', 'メモ', 3000);
+    save(db, 'https://example.com/mid', '', 2000);
     const rows = db.prepare(SELECT_ITEMS).all();
-    expect(rows.map((r) => r.id)).toEqual(['b', 'c', 'a']);
-    expect(rows[0]).toMatchObject({ url: 'https://example.com/new', text: 'メモ', savedAt: 3000 });
+    expect(rows.map((r) => r.url)).toEqual([
+      'https://example.com/new',
+      'https://example.com/mid',
+      'https://example.com/old',
+    ]);
+    expect(rows[0]).toMatchObject({ text: 'メモ', savedAt: 3000 });
   });
 
   it('同じ ID の再登録で件数が増えない', () => {
     const db = openDb();
-    const insert = db.prepare(INSERT_ITEM);
-    insert.run('a', 'https://example.com', '', 1000);
-    insert.run('a', 'https://example.com', '', 1000);
+    save(db, 'https://example.com', '', 1000, 'a');
+    save(db, 'https://example.com', '', 1000, 'a');
     expect(db.prepare(SELECT_ITEMS).all()).toHaveLength(1);
+  });
+
+  it('同じ正規化 URL の再保存で件数が増えず、保存日時・URL・共有テキストが更新される', () => {
+    const db = openDb();
+    save(db, 'https://www.example.com/a?utm_source=x', 'メモ', 1000);
+    save(db, 'https://example.com/a/', '', 2000);
+    let rows = db.prepare(SELECT_ITEMS).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ url: 'https://example.com/a/', text: 'メモ', savedAt: 2000 });
+
+    save(db, 'https://example.com/a#top', '新しいメモ', 3000);
+    rows = db.prepare(SELECT_ITEMS).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ text: '新しいメモ', savedAt: 3000 });
+  });
+
+  it('再保存の後も検索の索引が最新の内容に一致する', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', 'ふるいメモ', 1000);
+    save(db, 'https://example.com/a?utm_source=x', 'あたらしいメモ', 2000);
+    expect(search(db, 'ふるい')).toEqual([]);
+    expect(search(db, 'あたらしい')).toEqual(['https://example.com/a?utm_source=x']);
+  });
+
+  it('URL として読めない項目は登録できない', () => {
+    expect(() => upsertParams({ id: 'a', url: 'cat', text: '', savedAt: 1 })).toThrow();
+  });
+});
+
+describe('検索', () => {
+  function seeded() {
+    const db = openDb();
+    save(db, 'https://www.youtube.com/watch?v=abc', '', 1000);
+    save(db, 'https://example.com/recipe', '今夜のカレーの作り方', 2000);
+    save(db, 'https://example.com/cat', 'Cat video', 3000);
+    save(db, 'https://x.com/a/status/1', '100% done_ok', 4000);
+    save(db, 'https://example.org/q', 'say "hi" -x * AND more', 5000);
+    return db;
+  }
+
+  it('空の検索語は全件を新しい順に返す', () => {
+    expect(search(seeded(), '  　 ')).toHaveLength(5);
+  });
+
+  it('3文字以上の英語の語（大文字小文字を区別しない）', () => {
+    expect(search(seeded(), 'CAT')).toEqual(['https://example.com/cat']);
+  });
+
+  it('3文字以上の日本語の語', () => {
+    expect(search(seeded(), 'カレーの')).toEqual(['https://example.com/recipe']);
+  });
+
+  it('2文字以下の語は LIKE で探す', () => {
+    expect(search(seeded(), 'カレ')).toEqual(['https://example.com/recipe']);
+    expect(search(seeded(), 'hi')).toEqual(['https://example.org/q']);
+  });
+
+  it('URL・ドメイン・プラットフォーム名でも探せる', () => {
+    expect(search(seeded(), 'recipe')).toEqual(['https://example.com/recipe']);
+    expect(search(seeded(), 'example.org')).toEqual(['https://example.org/q']);
+    expect(search(seeded(), 'youtube')).toEqual(['https://www.youtube.com/watch?v=abc']);
+  });
+
+  it('複数の語はすべてを含むものだけ（半角・全角の空白区切り）', () => {
+    expect(search(seeded(), 'example video')).toEqual(['https://example.com/cat']);
+    expect(search(seeded(), 'example　video')).toEqual(['https://example.com/cat']);
+    expect(search(seeded(), 'example カレ')).toEqual(['https://example.com/recipe']);
+    expect(search(seeded(), 'example youtube')).toEqual([]);
+  });
+
+  it('FTS の構文になる文字を打っても落ちず、文字として探す', () => {
+    const db = seeded();
+    expect(search(db, '"hi"')).toEqual(['https://example.org/q']);
+    expect(search(db, '"')).toEqual(['https://example.org/q']);
+    expect(search(db, '*')).toEqual(['https://example.org/q']);
+    expect(search(db, '-x')).toEqual(['https://example.org/q']);
+    expect(search(db, 'AND')).toEqual(['https://example.org/q']);
+    expect(search(db, 'AND more')).toEqual(['https://example.org/q']);
+    expect(search(db, '"foo')).toEqual([]);
+    expect(search(db, 'NEAR(a b)')).toEqual([]);
+  });
+
+  it('LIKE の % と _ は文字として扱う', () => {
+    const db = seeded();
+    expect(search(db, '%')).toEqual(['https://x.com/a/status/1']);
+    expect(search(db, '_')).toEqual(['https://x.com/a/status/1']);
+    expect(search(db, '0%')).toEqual(['https://x.com/a/status/1']);
+    expect(search(db, 'e_o')).toEqual(['https://x.com/a/status/1']);
+    expect(search(db, '\\')).toEqual([]);
+  });
+
+  it('結果は保存日時の新しい順', () => {
+    expect(search(seeded(), 'example')).toEqual([
+      'https://example.org/q',
+      'https://example.com/cat',
+      'https://example.com/recipe',
+    ]);
   });
 });

@@ -2,7 +2,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Directory, Paths } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { insertItem } from '../db';
+import { saveItem } from '../db';
 import { strings } from '../i18n';
 import { isInboxFileName, parseInboxEntry } from './parse';
 
@@ -45,7 +45,7 @@ async function run(db: SQLiteDatabase): Promise<ImportReport> {
           continue;
         }
         const { id, url, text, savedAt } = parsed.entry;
-        await insertItem(db, { id, url, text: text ?? '', savedAt });
+        await saveItem(db, { id, url, text: text ?? '', savedAt });
         file.delete();
         report.imported += 1;
       } catch (e) {

@@ -50,6 +50,12 @@ eas build -p ios --profile simulator
 
 本体は起動時と前面に戻るたびに inbox を読み、検証できたものを SQLite に登録してからファイルを消す。検証に通らないファイルは残し、理由をホームに表示する。
 
+## 入力欄
+
+ホーム最上部の入力欄は検索と追加を兼ねる。`http://` か `https://` で始まるホスト付きの URL なら「保存」を出し、それ以外は検索語として即時に絞り込む（空白で区切った語をすべて含む項目。3文字以上は FTS5 trigram、2文字以下は LIKE）。同じ正規化 URL（`src/lib/url.ts`）の再保存は新しい項目を作らず、保存日時を更新する。共有の取り込みと手動追加は同じ登録処理（`saveItem`）を通る。
+
+DB のスキーマは `src/db/sql.ts` の1か所にあり、変えたときはアプリ（Expo Go なら Expo Go）を消して入れ直す。
+
 ## 表示名と言語
 
 表示名の正は `locales/ja.json`（ミタッケ）と `locales/en.json`（Mitakke）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。
@@ -58,10 +64,10 @@ eas build -p ios --profile simulator
 
 ```
 src/app/        ルート（ホーム）
-src/db/         SQLite のスキーマと登録・一覧
+src/db/         SQLite のスキーマ・登録・検索
 src/inbox/      inbox の検証と取り込み
 src/i18n/       日英の文言
-src/lib/        純粋な関数
+src/lib/        純粋な関数（URL の判定と正規化、日付、ID）
 src/theme/      色・余白・文字サイズ
 targets/share/  共有拡張（Swift）
 locales/        表示名
