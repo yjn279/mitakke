@@ -1,12 +1,14 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
 import { ItemRow } from '../components/ItemRow';
+import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
+import { buildGraph } from '../graph/build';
 import { strings } from '../i18n';
 import { importInbox } from '../inbox/import';
 import { fetchPending } from '../meta/run';
@@ -24,6 +26,9 @@ export default function HomeScreen() {
   // Every saved item, regardless of the search term. The graph is built from these so that typing never relays it out.
   const [allItems, setAllItems] = useState<Item[]>([]);
   const [view, setView] = useState<'list' | 'graph'>('list');
+  // The layout belongs to the screen so that it survives switching views and is not recomputed on return.
+  const graph = useMemo(() => buildGraph(allItems), [allItems]);
+  const laid = useGraphLayout(graph, view === 'graph' && allItems.length > 0);
   const [errors, setErrors] = useState<string[]>([]);
 
   const [now, setNow] = useState(() => Date.now());
@@ -171,29 +176,29 @@ export default function HomeScreen() {
         loaded && allItems.length === 0 ? (
           <EmptyState />
         ) : (
-          <GraphView items={allItems} />
+          <GraphView laid={laid} />
         )
       ) : (
-      <FlatList
-        data={items}
-        extraData={openId}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        onScrollBeginDrag={() => setOpenId(null)}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={items.length === 0 ? styles.emptyList : undefined}
-        ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
-        renderItem={({ item }) => (
-          <ItemRow
-            item={item}
-            now={now}
-            open={openId === item.id}
-            onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
-            onOpen={open}
-            onDelete={remove}
-          />
-        )}
-      />
+        <FlatList
+          data={items}
+          extraData={openId}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={() => setOpenId(null)}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={items.length === 0 ? styles.emptyList : undefined}
+          ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
+          renderItem={({ item }) => (
+            <ItemRow
+              item={item}
+              now={now}
+              open={openId === item.id}
+              onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
+              onOpen={open}
+              onDelete={remove}
+            />
+          )}
+        />
       )}
     </SafeAreaView>
   );

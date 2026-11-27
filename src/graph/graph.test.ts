@@ -206,18 +206,22 @@ describe('chooseLabels', () => {
   });
 
   it('always shows required labels, even when they overlap', () => {
-    expect(chooseLabels([label('a', 0, 1, true), label('b', 10, 1, true)])).toEqual(new Set(['a', 'b']));
+    expect(chooseLabels([label('a', 0, 1, true), label('b', 10, 1, true)], 390)).toEqual(new Set(['a', 'b']));
   });
 
   it('prefers the label with more connections and drops the one it overlaps', () => {
-    expect(chooseLabels([label('few', 0, 2), label('many', 10, 9)])).toEqual(new Set(['many']));
+    expect(chooseLabels([label('few', 0, 2), label('many', 10, 9)], 390)).toEqual(new Set(['many']));
   });
 
   it('drops an optional label that overlaps a required one', () => {
-    expect(chooseLabels([label('hub', 0, 1, true), label('author', 20, 99)])).toEqual(new Set(['hub']));
+    expect(chooseLabels([label('hub', 0, 1, true), label('author', 20, 99)], 390)).toEqual(new Set(['hub']));
+  });
+
+  it('drops an optional label that leaves the screen, but not a required one', () => {
+    expect(chooseLabels([label('out', 370, 1), label('left', -10, 1), label('hub', 370, 1, true)], 390)).toEqual(new Set(['hub']));
   });
 
   it('shows labels that do not overlap', () => {
-    expect(chooseLabels([label('a', 0, 1), label('b', 100, 1)])).toEqual(new Set(['a', 'b']));
+    expect(chooseLabels([label('a', 0, 1), label('b', 100, 1)], 390)).toEqual(new Set(['a', 'b']));
   });
 });

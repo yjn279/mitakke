@@ -21,14 +21,18 @@ const overlaps = (a: LabelCandidate, b: LabelCandidate) =>
   a.top < b.top + b.height + GAP &&
   b.top < a.top + a.height + GAP;
 
-/** The ids to show: every required label, then optional ones by priority while they fit without overlap. */
-export function chooseLabels(candidates: LabelCandidate[]): Set<string> {
+/**
+ * The ids to show: every required label, then optional ones by priority while they fit without overlap
+ * and inside the screen's width.
+ */
+export function chooseLabels(candidates: LabelCandidate[], viewportWidth: number): Set<string> {
   const ordered = [...candidates].sort(
     (a, b) => Number(b.required) - Number(a.required) || b.priority - a.priority || (a.id < b.id ? -1 : 1),
   );
   const shown: LabelCandidate[] = [];
   for (const candidate of ordered) {
-    if (candidate.required || !shown.some((other) => overlaps(candidate, other))) shown.push(candidate);
+    const inside = candidate.left >= 0 && candidate.left + candidate.width <= viewportWidth;
+    if (candidate.required || (inside && !shown.some((other) => overlaps(candidate, other)))) shown.push(candidate);
   }
   return new Set(shown.map((candidate) => candidate.id));
 }

@@ -1,14 +1,14 @@
 import { Canvas, Circle, Group, Paragraph, Path, Skia, TextAlign, type SkParagraph } from '@shopify/react-native-skia';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { buildGraph, graphSignature, type Graph, type GraphItem } from '../graph/build';
+import type { Graph } from '../graph/build';
 import { fitToScreen, type Size } from '../graph/fit';
 import { chooseLabels, type LabelCandidate } from '../graph/labels';
-import { layoutGraph, type Positions } from '../graph/layout';
 import { strings } from '../i18n';
 import { usePalette } from '../theme';
+import type { Laid } from './useGraphLayout';
 
 /** Free space kept around the graph, in points */
 const MARGIN = 40;
@@ -24,40 +24,24 @@ const LABEL_MAX_WIDTH = 150;
 const LABEL_GAP = 4;
 const FADE_MS = 700;
 
-type Laid = { graph: Graph; positions: Positions };
-
 type Label = LabelCandidate & { paragraph: SkParagraph; x: number; y: number };
 
 function hubRadius(node: Graph['nodes'][number]): number {
   return node.kind === 'hub' && node.hubKind === 'platform' ? PLATFORM_HUB_RADIUS : HUB_RADIUS;
 }
 
-/** The connection graph: items as small dots, hubs as larger ones with a label. Lays out only when the structure changes. */
-export function GraphView({ items }: { items: GraphItem[] }) {
+/** The connection graph: items as small dots, hubs as larger ones with a label. Shows `laid` once it is ready. */
+export function GraphView({ laid }: { laid: Laid | null }) {
   const palette = usePalette();
   const [size, setSize] = useState<Size | null>(null);
-  const [laid, setLaid] = useState<Laid | null>(null);
-  const laidSignature = useRef<string | null>(null);
-  const laidPositions = useRef<Positions | undefined>(undefined);
   const fade = useSharedValue(0);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.get() }));
 
-  const graph = useMemo(() => buildGraph(items), [items]);
-
-  // Settle the layout only when the structure changes, starting from the previous positions.
+  // The first appearance fades in. Later updates change the picture in place.
+  const ready = laid !== null;
   useEffect(() => {
-    const signature = graphSignature(graph);
-    if (laidSignature.current === signature) return;
-    // Yield first so that the screen can respond before the computation.
-    const timer = setTimeout(() => {
-      const positions = layoutGraph(graph, laidPositions.current);
-      const first = laidPositions.current === undefined;
-      laidSignature.current = signature;
-      laidPositions.current = positions;
-      setLaid({ graph, positions });
-      if (first) fade.set(withTiming(1, { duration: FADE_MS }));
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [graph, fade]);
+    if (ready) fade.set(withTiming(1, { duration: FADE_MS }));
+  }, [ready, fade]);
 
   const fit = useMemo(() => (laid && size ? fitToScreen(laid.positions, size, MARGIN) : null), [laid, size]);
 
@@ -75,7 +59,7 @@ export function GraphView({ items }: { items: GraphItem[] }) {
   // Labels are drawn in screen space and chosen so that none overlap. Skia's Paragraph falls back to other
   // system fonts per character, which keeps Japanese names readable.
   const labels = useMemo(() => {
-    if (!laid || !fit) return [];
+    if (!laid || !fit || !size) return [];
     const make = (text: string, color: string, weight: 400 | 600): SkParagraph => {
       const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center, maxLines: 1, ellipsis: '…' })
         .pushStyle({
@@ -117,9 +101,9 @@ export function GraphView({ items }: { items: GraphItem[] }) {
         y: top,
       });
     }
-    const shown = chooseLabels(candidates);
+    const shown = chooseLabels(candidates, size.width);
     return candidates.filter((candidate) => shown.has(candidate.id));
-  }, [laid, fit, palette.text, palette.textSecondary]);
+  }, [laid, fit, size, palette.text, palette.textSecondary]);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -131,8 +115,8 @@ export function GraphView({ items }: { items: GraphItem[] }) {
   return (
     <View style={styles.container} onLayout={onLayout}>
       {laid && fit && size && (
-        <Canvas style={styles.canvas} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Group opacity={fade}>
+        <Animated.View style={[styles.canvas, fadeStyle]}>
+          <Canvas style={styles.canvas} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Group transform={[{ translateX: fit.x }, { translateY: fit.y }, { scale: fit.scale }]}>
               <Path path={edgePath} style="stroke" strokeWidth={EDGE_WIDTH * unit} color={palette.graphEdge} />
               {laid.graph.nodes.map((node) => {
@@ -158,8 +142,8 @@ export function GraphView({ items }: { items: GraphItem[] }) {
             {labels.map((label) => (
               <Paragraph key={label.id} paragraph={label.paragraph} x={label.x} y={label.y} width={LABEL_MAX_WIDTH} />
             ))}
-          </Group>
-        </Canvas>
+          </Canvas>
+        </Animated.View>
       )}
     </View>
   );
