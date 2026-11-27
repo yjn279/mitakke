@@ -15,7 +15,7 @@ export type Item = {
   author: string;
   /** Saved thumbnail name (inside `thumbnails/`), or empty */
   thumbnail: string;
-  status: 'pending' | 'ok' | 'failed';
+  status: 'pending' | 'ok' | 'failed' | 'retry';
   /** Unix milliseconds */
   savedAt: number;
 };

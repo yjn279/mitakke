@@ -14,6 +14,7 @@ import { strings } from '../i18n';
 import { importInbox } from '../inbox/import';
 import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
+import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { newId } from '../lib/uuid';
 import { fontSize, iconButtonSize, radius, spacing, usePalette } from '../theme';
 
@@ -30,7 +31,10 @@ export default function HomeScreen() {
   // The layout belongs to the screen so that it survives switching views and is not recomputed on return.
   const graph = useMemo(() => buildGraph(allItems), [allItems]);
   const laid = useGraphLayout(graph, view === 'graph' && allItems.length > 0);
-  const [errors, setErrors] = useState<string[]>([]);
+  // Held per source, so that a result from one source never replaces another source's message.
+  const [errors, setErrors] = useState<ErrorState>({});
+  const setError = (source: ErrorSource, messages: string[]) =>
+    setErrors((current) => replaceErrors(current, source, messages));
 
   const [now, setNow] = useState(() => Date.now());
   const [reloadCount, setReloadCount] = useState(0);
@@ -69,7 +73,7 @@ export default function HomeScreen() {
         messages.push(describe(e));
       }
       if (cancelled) return;
-      setErrors(messages);
+      setError('import', messages);
       setVersion((n) => n + 1);
     })();
     return () => {
@@ -89,8 +93,9 @@ export default function HomeScreen() {
         setItems(loaded);
         setLoaded(true);
         setNow(Date.now());
+        setError('load', []);
       } catch (e) {
-        if (!cancelled) setErrors([describe(e)]);
+        if (!cancelled) setError('load', [describe(e)]);
       }
     })();
     return () => {
@@ -98,13 +103,26 @@ export default function HomeScreen() {
     };
   }, [version, searchTerm]);
 
-  // Fetch pending items, reloading the list after each one.
+  // Fetch pending items, reloading the list after each one. At launch and on returning to the foreground,
+  // the items that stopped on a network failure or timeout are fetched again too.
   useEffect(() => {
     (async () => {
       try {
-        await fetchPending(await getDb(), () => setVersion((n) => n + 1));
+        await fetchPending(await getDb(), () => setVersion((n) => n + 1), true);
+        setError('fetch', []);
       } catch (e) {
-        setErrors([describe(e)]);
+        setError('fetch', [describe(e)]);
+      }
+    })();
+  }, [reloadCount]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        await fetchPending(await getDb(), () => setVersion((n) => n + 1), false);
+        setError('fetch', []);
+      } catch (e) {
+        setError('fetch', [describe(e)]);
       }
     })();
   }, [version]);
@@ -114,10 +132,10 @@ export default function HomeScreen() {
     try {
       await saveItem(await getDb(), { id: newId(), url: urlToSave, text: '', savedAt: Date.now() });
       setInput('');
-      setErrors([]);
+      setError('save', []);
       setVersion((n) => n + 1);
     } catch (e) {
-      setErrors([describe(e)]);
+      setError('save', [describe(e)]);
     }
   };
 
@@ -125,8 +143,9 @@ export default function HomeScreen() {
     setItems((current) => current.filter((item) => item.id !== id));
     try {
       await deleteItem(await getDb(), id);
+      setError('save', []);
     } catch (e) {
-      setErrors([describe(e)]);
+      setError('save', [describe(e)]);
     }
     setVersion((n) => n + 1);
   };
@@ -134,8 +153,9 @@ export default function HomeScreen() {
   const open = async (url: string) => {
     try {
       await Linking.openURL(url);
+      setError('open', []);
     } catch (e) {
-      setErrors([strings.openFailed(describe(e))]);
+      setError('open', [strings.openFailed(describe(e))]);
     }
   };
 
@@ -182,8 +202,8 @@ export default function HomeScreen() {
         </Pressable>
       </View>
       <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {errors.map((message) => (
-        <Text key={message} style={[styles.error, { color: palette.error }]}>
+      {listErrors(errors).map(({ key, message }) => (
+        <Text key={key} style={[styles.error, { color: palette.error }]}>
           {message}
         </Text>
       ))}

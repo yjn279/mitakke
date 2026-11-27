@@ -1,10 +1,10 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import { Directory, Paths } from 'expo-file-system';
+import { Directory, Paths, type File } from 'expo-file-system';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { saveItem } from '../db';
 import { strings } from '../i18n';
-import { isInboxFileName, parseInboxEntry } from './parse';
+import { isInboxFileName, parseInboxEntry, type InboxEntry } from './parse';
 
 const APP_GROUP = 'group.com.yjn279.mitakke';
 
@@ -36,22 +36,31 @@ async function run(db: SQLiteDatabase): Promise<ImportReport> {
   if (!inbox.exists) return { imported: 0, failures: [] };
 
   const report: ImportReport = { imported: 0, failures: [] };
+  const entries: { file: File; entry: InboxEntry }[] = [];
   for (const file of inbox.list()) {
-    if (!(file instanceof Directory) && isInboxFileName(file.name)) {
-      try {
-        const parsed = parseInboxEntry(await file.text());
-        if (!parsed.ok) {
-          const reason = strings.inboxError[parsed.error];
-          report.failures.push(`${file.name}: ${reason}${parsed.detail ? ` (${parsed.detail})` : ''}`);
-          continue;
-        }
-        const { id, url, text, savedAt } = parsed.entry;
-        await saveItem(db, { id, url, text: text ?? '', savedAt });
-        file.delete();
-        report.imported += 1;
-      } catch (e) {
-        report.failures.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`);
+    if (file instanceof Directory || !isInboxFileName(file.name)) continue;
+    try {
+      const parsed = parseInboxEntry(await file.text());
+      if (parsed.ok) {
+        entries.push({ file, entry: parsed.entry });
+      } else {
+        const reason = strings.inboxError[parsed.error];
+        report.failures.push(`${file.name}: ${reason}${parsed.detail ? ` (${parsed.detail})` : ''}`);
       }
+    } catch (e) {
+      report.failures.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  // Oldest first, so that the newest share is the one that remains for the same URL.
+  entries.sort((a, b) => a.entry.savedAt - b.entry.savedAt);
+  for (const { file, entry } of entries) {
+    try {
+      await saveItem(db, { id: entry.id, url: entry.url, text: entry.text ?? '', savedAt: entry.savedAt });
+      file.delete();
+      report.imported += 1;
+    } catch (e) {
+      report.failures.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   return report;

@@ -11,12 +11,14 @@ final class ShareViewController: UIViewController {
         case noLink
         case appGroupUnavailable
         case unreadableAttachment(Error)
+        case timedOut
 
         var errorDescription: String? {
             switch self {
             case .noLink: return "No http(s) link found in the shared items."
             case .appGroupUnavailable: return "The App Group container is unavailable."
             case .unreadableAttachment(let error): return "Could not read the shared item: \(error.localizedDescription)"
+            case .timedOut: return "Reading the shared items took too long."
             }
         }
     }
@@ -25,6 +27,24 @@ final class ShareViewController: UIViewController {
         let url: URL
         let text: String?
     }
+
+    /// `loadItem` が返らない提供元で固まらないための、受け取り全体の上限。
+    private static let receiveTimeout: TimeInterval = 5
+
+    /// 受け取りの結果を1回だけ採用するための印（完了通知と時間切れのどちらか早い方）。
+    private final class Once {
+        private let lock = NSLock()
+        private var taken = false
+        func take() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            if taken { return false }
+            taken = true
+            return true
+        }
+    }
+
+    private var finished = false
 
     private let isJapanese = Bundle.main.preferredLocalizations.first == "ja"
 
@@ -37,7 +57,7 @@ final class ShareViewController: UIViewController {
         super.viewDidAppear(animated)
         Task { @MainActor in
             do {
-                let shared = try await receive()
+                let shared = try await receive(within: Self.receiveTimeout)
                 try save(shared)
                 showToast(symbol: "checkmark.circle.fill", message: isJapanese ? "保存しました" : "Saved", success: true)
                 finish(error: nil)
@@ -53,30 +73,59 @@ final class ShareViewController: UIViewController {
 
     // MARK: - 受け取り
 
+    /// `receive()` を seconds 秒で打ち切る。打ち切ったあとに遅れて届いた結果は捨てる。
+    private func receive(within seconds: TimeInterval) async throws -> Shared {
+        try await withCheckedThrowingContinuation { continuation in
+            let once = Once()
+            Task { @MainActor in
+                do {
+                    let shared = try await receive()
+                    if once.take() { continuation.resume(returning: shared) }
+                } catch {
+                    if once.take() { continuation.resume(throwing: error) }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                if once.take() { continuation.resume(throwing: ShareError.timedOut) }
+            }
+        }
+    }
+
     private func receive() async throws -> Shared {
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
             .flatMap { $0.attachments ?? [] }
 
-        var text: String?
-        if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }) {
-            text = try await load(provider, type: UTType.plainText) as? String
+        // URL の提供元をすべて試し、最初の http/https の URL を採る。
+        var url: URL?
+        var failure: Error?
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+            do {
+                let item = try await load(provider, type: UTType.url)
+                let candidate = (item as? URL) ?? (item as? String).flatMap { URL(string: $0) }
+                if let candidate, Self.isWebURL(candidate) {
+                    url = candidate
+                    break
+                }
+            } catch {
+                failure = failure ?? error
+            }
         }
 
-        // URL を優先し、無ければテキストから最初の http/https の URL を拾う。
-        var url: URL?
-        if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }) {
-            let item = try await load(provider, type: UTType.url)
-            if let value = item as? URL {
-                url = value
-            } else if let value = item as? String {
-                url = URL(string: value)
+        // テキストの読み込み失敗は、URL が取れていれば致命にしない。
+        var text: String?
+        if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }) {
+            do {
+                text = try await load(provider, type: UTType.plainText) as? String
+            } catch {
+                if url == nil { failure = failure ?? error }
             }
-            if let value = url, !Self.isWebURL(value) { url = nil }
         }
+
+        // URL が無ければテキストから最初の http/https の URL を拾う。
         if url == nil, let text {
             url = try Self.firstWebURL(in: text)
         }
-        guard let url else { throw ShareError.noLink }
+        guard let url else { throw failure ?? ShareError.noLink }
 
         let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         let sharedText = (trimmed?.isEmpty == false && trimmed != url.absoluteString) ? trimmed : nil
@@ -169,7 +218,10 @@ final class ShareViewController: UIViewController {
         ])
     }
 
+    /// 共有を閉じる。`completeRequest` か `cancelRequest` のどちらかを、必ず1回だけ呼ぶ。
     private func finish(error: Error?) {
+        guard !finished else { return }
+        finished = true
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.toastDuration) { [weak self] in
             if let error {
                 self?.extensionContext?.cancelRequest(withError: error)

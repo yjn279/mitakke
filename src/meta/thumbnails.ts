@@ -14,7 +14,13 @@ export async function downloadThumbnail(
   signal: AbortSignal,
 ): Promise<string> {
   directory().create({ idempotent: true, intermediates: true });
-  await File.downloadFileAsync(imageUrl, new File(directory(), name), { idempotent: true, signal });
+  try {
+    await File.downloadFileAsync(imageUrl, new File(directory(), name), { idempotent: true, signal });
+  } catch (e) {
+    // An aborted or failed download can leave a partial file behind.
+    deleteThumbnail(name);
+    throw e;
+  }
   return name;
 }
 

@@ -12,6 +12,7 @@ export const ja = {
   viewList: '一覧',
   viewConnections: 'つながり',
   fetchFailed: '情報を取得できませんでした',
+  fetchRetry: '情報の取得は、あとでやり直します',
   emptyShare: `どのアプリでも、共有ボタンから${name}を選ぶと、ここに残ります。`,
   emptyPaste: '上の欄に URL を貼り付けて追加することもできます。',
   onboarding: {

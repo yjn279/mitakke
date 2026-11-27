@@ -75,9 +75,9 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
 
   const title = displayTitle(item);
   const date = formatSavedDate(item.savedAt, now, lang);
-  const failed = item.status === 'failed';
+  const fetchNote = item.status === 'failed' ? strings.fetchFailed : item.status === 'retry' ? strings.fetchRetry : '';
   const label = strings.joinLabel(
-    [title, item.author, strings.platform[item.platform], date, failed ? strings.fetchFailed : ''].filter(
+    [title, item.author, strings.platform[item.platform], date, fetchNote].filter(
       (part) => part !== '',
     ),
   );
@@ -139,11 +139,11 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
                   {item.author !== '' ? `· ${date}` : date}
                 </Text>
               </View>
-              {failed && (
+              {fetchNote !== '' && (
                 <View style={styles.meta}>
                   <SymbolView name="exclamationmark.circle" size={12} tintColor={palette.textSecondary} />
                   <Text numberOfLines={1} style={[styles.metaText, { color: palette.textSecondary }]}>
-                    {strings.fetchFailed}
+                    {fetchNote}
                   </Text>
                 </View>
               )}

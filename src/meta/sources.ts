@@ -43,28 +43,6 @@ export function parseXOembed(json: unknown): Found {
   return { ...EMPTY, title: body || null };
 }
 
-/** The JSON in a TikTok page (`__UNIVERSAL_DATA_FOR_REHYDRATION__`). Empty when missing or malformed. */
-export function parseTikTokPage(html: string): Found {
-  const script = /<script\b[^>]*\bid="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/i.exec(html);
-  if (!script) return EMPTY;
-  let data: unknown;
-  try {
-    data = JSON.parse(script[1]);
-  } catch {
-    return EMPTY;
-  }
-  const scope = record(record(data)?.__DEFAULT_SCOPE__);
-  const item = record(record(record(scope?.['webapp.video-detail'])?.itemInfo)?.itemStruct);
-  if (!item) return EMPTY;
-  const uniqueId = text(record(item.author)?.uniqueId);
-  return {
-    ...EMPTY,
-    title: text(item.desc),
-    author: uniqueId ? `@${uniqueId}` : null,
-    imageUrl: text(record(item.video)?.cover),
-  };
-}
-
 /** The author from the Instagram og:title (`<name> on Instagram: ...`), only when found. */
 export function instagramAuthor(ogTitle: string | null): string | null {
   const match = ogTitle ? /^(.+?) on Instagram\b/.exec(ogTitle) : null;
@@ -90,6 +68,11 @@ export function authorFromUrl(url: string): string | null {
 /** Percent-encodes only non-ASCII characters (existing % are left alone). */
 export function encodeNonAscii(url: string): string {
   return url.replace(/[^\x00-\x7F]+/g, (run) => encodeURIComponent(run));
+}
+
+/** The URL to request: non-ASCII is percent-encoded and http becomes https (http is blocked). The saved URL never changes. */
+export function fetchUrl(url: string): string {
+  return encodeNonAscii(url).replace(/^http:\/\//i, 'https://');
 }
 
 /** The saved thumbnail name. The extension comes from the URL path, else jpg. */

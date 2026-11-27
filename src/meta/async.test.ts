@@ -1,10 +1,11 @@
 import { createLimiter, withTimeout } from './async';
-import { FETCH_TIMEOUT_MS, MAX_CONCURRENT_FETCHES } from './limits';
+import { FETCH_TIMEOUT_MS, MAX_BODY_BYTES, MAX_CONCURRENT_FETCHES } from './limits';
 
 describe('limits', () => {
-  it('cuts off at 10 seconds and runs 3 at once', () => {
+  it('cuts off at 10 seconds, runs 3 at once and reads at most 2 MB', () => {
     expect(FETCH_TIMEOUT_MS).toBe(10_000);
     expect(MAX_CONCURRENT_FETCHES).toBe(3);
+    expect(MAX_BODY_BYTES).toBe(2 * 1024 * 1024);
   });
 });
 
@@ -39,14 +40,20 @@ describe('withTimeout', () => {
   it('returns the result when in time', async () => {
     await expect(withTimeout(1000, async () => 'done')).resolves.toBe('done');
   });
-  it('fails and aborts the signal when too late', async () => {
-    let aborted = false;
-    await expect(
-      withTimeout(10, (signal) => {
-        signal.addEventListener('abort', () => (aborted = true));
-        return new Promise<never>(() => {});
-      }),
-    ).rejects.toThrow('timed out');
-    expect(aborted).toBe(true);
+  it('only aborts the signal when too late; what run returns is kept, not rejected', async () => {
+    const result = await withTimeout(10, async (signal) => {
+      const partial = { title: 'kept' };
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+      return { ...partial, aborted: signal.aborted };
+    });
+    expect(result).toEqual({ title: 'kept', aborted: true });
+  });
+  it('does not abort when run finishes in time', async () => {
+    let signalSeen: AbortSignal | undefined;
+    await withTimeout(20, async (signal) => {
+      signalSeen = signal;
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(signalSeen?.aborted).toBe(false);
   });
 });

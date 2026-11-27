@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS items (
   author TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '',
   thumbnail TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ok', 'failed')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ok', 'failed', 'retry')),
   saved_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS items_saved_at ON items (saved_at DESC);
@@ -42,17 +42,18 @@ END;
 
 /**
  * Registration. The same ID or the same normalized URL updates the existing item instead of
- * creating a new one: saved time, URL and shared text (if the new one is not empty).
- * An item whose fetch failed goes back to pending.
+ * creating a new one. The newest share wins: the saved time is the later of the two, and the URL and the
+ * shared text (if not empty) change only when the new share is not older. An item whose fetch failed or
+ * is waiting to retry goes back to pending.
  */
 export const UPSERT_ITEM = `
 INSERT INTO items (id, url, normalized_url, text, platform, domain, saved_at)
 VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO UPDATE SET
-  url = excluded.url,
-  text = CASE WHEN excluded.text <> '' THEN excluded.text ELSE items.text END,
-  saved_at = excluded.saved_at,
-  status = CASE WHEN items.status = 'failed' THEN 'pending' ELSE items.status END
+  url = CASE WHEN excluded.saved_at >= items.saved_at THEN excluded.url ELSE items.url END,
+  text = CASE WHEN excluded.saved_at >= items.saved_at AND excluded.text <> '' THEN excluded.text ELSE items.text END,
+  saved_at = MAX(items.saved_at, excluded.saved_at),
+  status = CASE WHEN items.status IN ('failed', 'retry') THEN 'pending' ELSE items.status END
 `;
 
 /** Deletes an item and returns its thumbnail name. The search index is cleared by the trigger. */
@@ -60,6 +61,10 @@ export const DELETE_ITEM = 'DELETE FROM items WHERE id = ? RETURNING thumbnail';
 
 /** Items waiting for metadata */
 export const SELECT_PENDING = "SELECT id, url FROM items WHERE status = 'pending' ORDER BY saved_at DESC";
+
+/** Pending items, and those that stopped on a network failure or timeout. Read at launch and on returning to the foreground. */
+export const SELECT_RETRYABLE =
+  "SELECT id, url FROM items WHERE status IN ('pending', 'retry') ORDER BY saved_at DESC";
 
 export const UPDATE_META = `
 UPDATE items SET title = ?, author = ?, description = ?, thumbnail = ?, status = ? WHERE id = ?

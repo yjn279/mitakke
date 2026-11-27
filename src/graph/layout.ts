@@ -21,11 +21,18 @@ function unit(text: string): number {
   return ((h >>> 0) % 100000) / 100000;
 }
 
+/** A layout in progress. Running it in slices gives the same positions as running it at once. */
+export type LayoutRun = {
+  /** Runs ticks until about budgetMs has passed (at least one). Returns true when the layout is finished. */
+  step(budgetMs: number): boolean;
+  positions(): Positions;
+};
+
 /**
- * Positions for every node of `graph`, by node id. `previous` seeds the start: nodes that already had a position
+ * Starts the layout of `graph`. `previous` seeds the start: nodes that already had a position
  * keep it, and new nodes start next to the hubs they connect to.
  */
-export function layoutGraph(graph: Graph, previous?: Positions): Positions {
+export function startLayout(graph: Graph, previous?: Positions): LayoutRun {
   const degree = graph.nodes.map(() => 0);
   for (const e of graph.edges) {
     degree[e.source]++;
@@ -79,7 +86,23 @@ export function layoutGraph(graph: Graph, previous?: Positions): Positions {
     .stop();
 
   simulation.alpha(hasPrevious ? ALPHA_CARRIED : ALPHA_FRESH);
-  for (let i = 0; i < TICKS; i++) simulation.tick();
+  let ticks = 0;
+  return {
+    step(budgetMs) {
+      const end = performance.now() + budgetMs;
+      do {
+        simulation.tick();
+        ticks++;
+      } while (ticks < TICKS && performance.now() < end);
+      return ticks >= TICKS;
+    },
+    positions: () => new Map(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }])),
+  };
+}
 
-  return new Map(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0 }]));
+/** Positions for every node of `graph`, by node id, computed at once. */
+export function layoutGraph(graph: Graph, previous?: Positions): Positions {
+  const run = startLayout(graph, previous);
+  run.step(Infinity);
+  return run.positions();
 }

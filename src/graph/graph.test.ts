@@ -2,7 +2,7 @@ import { buildGraph, graphSignature, type Graph, type GraphItem } from './build'
 import { fitToScreen, MAX_FIT_SCALE } from './fit';
 import { itemFromUrl, seedItems } from './fixtures';
 import { chooseLabels, type LabelCandidate } from './labels';
-import { layoutGraph, type Positions } from './layout';
+import { layoutGraph, startLayout, type Positions } from './layout';
 
 const hubs = (graph: Graph) => graph.nodes.filter((node) => node.kind === 'hub');
 const hubIds = (graph: Graph) => hubs(graph).map((node) => node.id);
@@ -144,6 +144,21 @@ describe('layoutGraph', () => {
     const next = layoutGraph(buildGraph(seedItems(59)), previous);
     const moves = [...next].map(([id, p]) => Math.hypot(p.x - previous.get(id)!.x, p.y - previous.get(id)!.y)).sort((a, b) => a - b);
     expect(moves[Math.floor(moves.length / 2)]).toBeLessThan(10);
+  });
+
+  it('running in slices gives the same positions as running at once, and each slice is short', () => {
+    const graph = buildGraph(seedItems(300));
+    const run = startLayout(graph);
+    let slices = 0;
+    let longest = 0;
+    for (let done = false; !done; slices++) {
+      const start = performance.now();
+      done = run.step(2);
+      longest = Math.max(longest, performance.now() - start);
+    }
+    expect(slices).toBeGreaterThan(1);
+    expect(longest).toBeLessThan(100);
+    expect([...run.positions()]).toEqual([...layoutGraph(graph)]);
   });
 
   it('settles 300 items in under a second', () => {

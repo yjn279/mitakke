@@ -1,3 +1,4 @@
+import { ContentError } from './errors';
 import { failedMeta, resolveMeta, type FetchedPage, type MetaIo } from './resolve';
 
 const ytJson = JSON.stringify({
@@ -11,9 +12,10 @@ const webPage = '<meta property="og:title" content="\u8a18\u61b6 - Wikipedia"><m
 
 type Route = FetchedPage | Error;
 
-function io(routes: Record<string, Route>, saved: string[] = [], thumbnailError?: Error): MetaIo {
+function io(routes: Record<string, Route>, saved: string[] = [], thumbnailError?: Error, requested: string[] = []): MetaIo {
   return {
     async get(url) {
+      requested.push(url);
       const route = routes[url];
       if (!route) throw new Error(`unexpected request: ${url}`);
       if (route instanceof Error) throw route;
@@ -49,22 +51,57 @@ describe('resolveMeta', () => {
     expect(saved).toEqual(['https://i.ytimg.com/vi/x/hqdefault.jpg']);
   });
 
-  it('a request failure is failed; the author from the URL stays', async () => {
+  it('a network failure is retry, not failed; the author from the URL stays', async () => {
     const result = await resolveMeta(X, io({ [X_OEMBED]: new Error('Network request failed') }));
-    expect(result).toMatchObject({ status: 'failed', title: null, author: '@jack', error: 'Network request failed' });
+    expect(result).toMatchObject({ status: 'retry', title: null, author: '@jack', error: 'Network request failed' });
   });
 
-  it('an HTTP error is failed', async () => {
-    const result = await resolveMeta(YT, io({ [YT_OEMBED]: { status: 404, text: 'nope', url: '' } }));
-    expect(result.status).toBe('failed');
+  it('HTTP 5xx and 429 are retry; other HTTP errors are failed', async () => {
+    const status = async (code: number) =>
+      (await resolveMeta(YT, io({ [YT_OEMBED]: { status: code, text: '', url: '' } }))).status;
+    expect(await status(500)).toBe('retry');
+    expect(await status(503)).toBe('retry');
+    expect(await status(429)).toBe('retry');
+    expect(await status(404)).toBe('failed');
+    expect(await status(403)).toBe('failed');
+    expect(await status(301)).toBe('failed');
+    const result = await resolveMeta(YT, io({ [YT_OEMBED]: { status: 404, text: '', url: '' } }));
     expect(result.error).toContain('HTTP 404');
   });
 
-  it('a missing title from the main source is failed (YouTube, TikTok, Web)', async () => {
+  it('a ContentError from the request (wrong type, too large, unreadable charset) is failed', async () => {
+    const web = 'https://example.com/';
+    const result = await resolveMeta(web, io({ [web]: new ContentError('unsupported content-type "image/png"') }));
+    expect(result).toMatchObject({ status: 'failed', error: 'unsupported content-type "image/png"' });
+  });
+
+  it('an abort (timeout) is retry and keeps the values obtained before it', async () => {
+    const controller = new AbortController();
+    const aborting: MetaIo = {
+      get: io({ [YT_OEMBED]: ok(ytJson) }).get,
+      async saveThumbnail() {
+        controller.abort();
+        throw new Error('aborted');
+      },
+    };
+    const result = await resolveMeta(YT, aborting, controller.signal);
+    expect(result).toMatchObject({ status: 'retry', title: 'Me at the zoo', author: 'jawed', thumbnail: null });
+  });
+
+  it('an abort during a request is retry', async () => {
+    const controller = new AbortController();
+    const hanging: MetaIo = {
+      async get() {
+        controller.abort();
+        throw new DOMException('aborted', 'AbortError');
+      },
+      saveThumbnail: async () => 'x',
+    };
+    expect((await resolveMeta(YT, hanging, controller.signal)).status).toBe('retry');
+  });
+
+  it('a missing title from the main source is failed (YouTube, Web)', async () => {
     expect((await resolveMeta(YT, io({ [YT_OEMBED]: ok('{}') }))).status).toBe('failed');
-    const tiktok = 'https://www.tiktok.com/@scout2015/video/1';
-    const tt = await resolveMeta(tiktok, io({ [tiktok]: ok('<html></html>', tiktok) }));
-    expect(tt).toMatchObject({ status: 'failed', author: '@scout2015' });
     const web = 'https://example.com/';
     expect((await resolveMeta(web, io({ [web]: ok('<html></html>', web) }))).status).toBe('failed');
   });
@@ -73,7 +110,7 @@ describe('resolveMeta', () => {
     expect((await resolveMeta(YT, io({ [YT_OEMBED]: ok('{oops') }))).status).toBe('failed');
   });
 
-  it('a thumbnail save failure is failed; values so far stay', async () => {
+  it('a thumbnail save failure without an abort is failed; values so far stay', async () => {
     const result = await resolveMeta(YT, io({ [YT_OEMBED]: ok(ytJson) }, [], new Error('disk full')));
     expect(result).toMatchObject({ status: 'failed', title: 'Me at the zoo', author: 'jawed', thumbnail: null, error: 'disk full' });
   });
@@ -98,18 +135,40 @@ describe('resolveMeta', () => {
     const withImage = await resolveMeta(X, io({ [X_OEMBED]: ok(xJson), [X]: ok(xPage, X) }, saved));
     expect(withImage).toMatchObject({ status: 'ok', title: 'just setting up my twttr', author: '@jack' });
     expect(saved).toEqual(['https://pbs.twimg.com/a.jpg']);
+    expect(withImage.error).toBeNull();
     const noImage = await resolveMeta(X, io({ [X_OEMBED]: ok(xJson), [X]: new Error('blocked') }));
     expect(noImage).toMatchObject({ status: 'ok', title: 'just setting up my twttr', thumbnail: null });
+  });
+
+  it('X keeps the reason when the page fetch fails, and stays ok', async () => {
+    const network = await resolveMeta(X, io({ [X_OEMBED]: ok(xJson), [X]: new Error('blocked') }));
+    expect(network).toMatchObject({ status: 'ok', error: 'X page fetch failed: blocked' });
+    const http = await resolveMeta(X, io({ [X_OEMBED]: ok(xJson), [X]: { status: 403, text: '', url: X } }));
+    expect(http).toMatchObject({ status: 'ok' });
+    expect(http.error).toContain('HTTP 403');
+  });
+
+  it('TikTok needs no request: the author comes from the URL and there is no title', async () => {
+    const tiktok = 'https://www.tiktok.com/@scout2015/video/1';
+    const requested: string[] = [];
+    const result = await resolveMeta(tiktok, io({}, [], undefined, requested));
+    expect(result).toMatchObject({ status: 'ok', title: null, author: '@scout2015', thumbnail: null, error: null });
+    expect(requested).toEqual([]);
   });
 
   it('a short TikTok URL takes the author from the redirect target', async () => {
     const short = 'https://vm.tiktok.com/ZMabc/';
     const final = 'https://www.tiktok.com/@scout2015/video/1?x=1';
-    const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">${JSON.stringify({
-      __DEFAULT_SCOPE__: { 'webapp.video-detail': { itemInfo: { itemStruct: { desc: 'hi', video: { cover: 'https://c/x.image' } } } } },
-    })}</script>`;
-    const result = await resolveMeta(short, io({ [short]: ok(html, final) }));
-    expect(result).toMatchObject({ status: 'ok', title: 'hi', author: '@scout2015', thumbnail: 'thumb.jpg' });
+    const result = await resolveMeta(short, io({ [short]: ok('<html></html>', final) }));
+    expect(result).toMatchObject({ status: 'ok', title: null, author: '@scout2015' });
+    const unresolved = await resolveMeta(short, io({ [short]: new Error('offline') }));
+    expect(unresolved.status).toBe('retry');
+  });
+
+  it('an http URL is requested as https; the saved URL is not touched', async () => {
+    const requested: string[] = [];
+    await resolveMeta('http://example.com/a', io({ 'https://example.com/a': ok('<title>T</title>', 'https://example.com/a') }, [], undefined, requested));
+    expect(requested).toEqual(['https://example.com/a']);
   });
 
   it('Instagram uses OGP; the author only when found', async () => {

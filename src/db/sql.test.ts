@@ -7,6 +7,7 @@ import {
   SCHEMA,
   SELECT_ITEMS,
   SELECT_PENDING,
+  SELECT_RETRYABLE,
   UPDATE_META,
   UPSERT_ITEM,
   upsertParams,
@@ -73,6 +74,32 @@ describe('schema and registration', () => {
     rows = db.prepare(SELECT_ITEMS).all();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ text: '\u65b0\u3057\u3044\u30e1\u30e2', savedAt: 3000 });
+  });
+
+  it('a share older than the saved one changes neither saved time, URL nor shared text', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a/', '\u65b0', 3000);
+    save(db, 'https://www.example.com/a?utm_source=x', '\u53e4', 1000);
+    const rows = db.prepare(SELECT_ITEMS).all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ url: 'https://example.com/a/', text: '\u65b0', savedAt: 3000 });
+  });
+
+  it('the result is the same whichever order the shares are saved in', () => {
+    const shares: [string, string, number][] = [
+      ['https://example.com/a?utm_source=1', 'one', 1000],
+      ['https://example.com/a?utm_source=2', '', 2000],
+      ['https://example.com/a?utm_source=3', 'three', 3000],
+    ];
+    const finalOf = (order: number[]) => {
+      const db = openDb();
+      for (const i of order) save(db, shares[i][0], shares[i][1], shares[i][2]);
+      return db.prepare(SELECT_ITEMS).get();
+    };
+    const expected = { url: 'https://example.com/a?utm_source=3', text: 'three', savedAt: 3000 };
+    for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0], [2, 0, 1]]) {
+      expect(finalOf(order)).toMatchObject(expected);
+    }
   });
 
   it('the search index matches the latest content after a re-save', () => {
@@ -238,6 +265,28 @@ describe('metadata', () => {
     expect(statusOf(db, 'b')).toBe('ok');
     expect(db.prepare('SELECT author FROM items WHERE id = ?').get('a')).toEqual({ author: '@kept' });
     expect(db.prepare(SELECT_PENDING).all()).toHaveLength(1);
+  });
+
+  it('a retry item is read at launch only and returns to pending on re-save', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    save(db, 'https://example.com/b', '', 2000, 'b');
+    applyMeta(db, 'a', { status: 'retry', author: '@kept' });
+    expect(db.prepare(SELECT_PENDING).all()).toEqual([{ id: 'b', url: 'https://example.com/b' }]);
+    expect(db.prepare(SELECT_RETRYABLE).all()).toEqual([
+      { id: 'b', url: 'https://example.com/b' },
+      { id: 'a', url: 'https://example.com/a' },
+    ]);
+    expect(statusOf(db, 'a')).toBe('retry');
+    save(db, 'https://example.com/a', '', 3000, 'a2');
+    expect(statusOf(db, 'a')).toBe('pending');
+  });
+
+  it('a failed item is not read again until it is saved again', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    applyMeta(db, 'a', { status: 'failed' });
+    expect(db.prepare(SELECT_RETRYABLE).all()).toEqual([]);
   });
 
   it('re-saving a pending item keeps it pending', () => {

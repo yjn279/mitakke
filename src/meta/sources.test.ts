@@ -1,8 +1,8 @@
 import {
   authorFromUrl,
   encodeNonAscii,
+  fetchUrl,
   instagramAuthor,
-  parseTikTokPage,
   parseXOembed,
   parseYouTubeOembed,
   thumbnailFileName,
@@ -59,43 +59,6 @@ describe('parseXOembed', () => {
   });
 });
 
-function tiktokPage(data: unknown): string {
-  return `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(data)}</script></html>`;
-}
-
-describe('parseTikTokPage', () => {
-  it('reads title, author and thumbnail from the page JSON', () => {
-    const html = tiktokPage({
-      __DEFAULT_SCOPE__: {
-        'webapp.video-detail': {
-          itemInfo: {
-            itemStruct: {
-              desc: 'Scramble up ur name & I’ll try to guess it #foryou',
-              author: { uniqueId: 'scout2015' },
-              video: { cover: 'https://p19.tiktokcdn.com/a.image?x=1' },
-            },
-          },
-        },
-      },
-    });
-    expect(parseTikTokPage(html)).toEqual({
-      title: 'Scramble up ur name & I’ll try to guess it #foryou',
-      author: '@scout2015',
-      description: null,
-      imageUrl: 'https://p19.tiktokcdn.com/a.image?x=1',
-    });
-  });
-  it('all null when the JSON is missing, broken or malformed', () => {
-    const empty = { title: null, author: null, description: null, imageUrl: null };
-    expect(parseTikTokPage('<html></html>')).toEqual(empty);
-    expect(
-      parseTikTokPage('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{oops</script>'),
-    ).toEqual(empty);
-    expect(parseTikTokPage(tiktokPage({ __DEFAULT_SCOPE__: { 'webapp.video-detail': { statusCode: 10204 } } }))).toEqual(empty);
-    expect(parseTikTokPage(tiktokPage([1, 2]))).toEqual(empty);
-  });
-});
-
 describe('authorFromUrl', () => {
   it('@handle from an X path', () => {
     expect(authorFromUrl('https://x.com/jack/status/20')).toBe('@jack');
@@ -122,6 +85,14 @@ describe('instagramAuthor', () => {
     expect(instagramAuthor('Jane Doe on Instagram: "Hello"')).toBe('Jane Doe');
     expect(instagramAuthor('Instagram')).toBeNull();
     expect(instagramAuthor(null)).toBeNull();
+  });
+});
+
+describe('fetchUrl', () => {
+  it('upgrades http to https and encodes non-ASCII, leaving https and the rest alone', () => {
+    expect(fetchUrl('http://example.com/a?b=1')).toBe('https://example.com/a?b=1');
+    expect(fetchUrl('HTTP://Example.com/\u8a18')).toBe('https://Example.com/%E8%A8%98');
+    expect(fetchUrl('https://example.com/http://x')).toBe('https://example.com/http://x');
   });
 });
 

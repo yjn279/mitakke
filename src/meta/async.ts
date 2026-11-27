@@ -17,15 +17,16 @@ export function createLimiter(max: number) {
   };
 }
 
-/** Aborts the signal and fails if not finished within ms. */
-export function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+/**
+ * Aborts the signal when ms has passed, and returns whatever `run` returns. It never rejects on its own, so values
+ * obtained before the abort stay with the caller. `run` must stop when the signal aborts.
+ */
+export async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error(`timed out after ${ms}ms`));
-    }, ms);
-  });
-  return Promise.race([run(controller.signal), timeout]).finally(() => clearTimeout(timer));
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await run(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
 }
