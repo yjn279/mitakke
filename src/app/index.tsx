@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AboutSheet } from '../components/AboutSheet';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
 import { ItemRow } from '../components/ItemRow';
@@ -37,6 +38,7 @@ export default function HomeScreen() {
   const [input, setInput] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   // A URL is something to save; anything else is a search term.
   const urlToSave = urlFromInput(input);
@@ -171,7 +173,15 @@ export default function HomeScreen() {
             tintColor={palette.textSecondary}
           />
         </Pressable>
+        <Pressable
+          onPress={() => setAboutOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={strings.about.title}
+          style={styles.iconButton}>
+          <SymbolView name="info.circle" size={22} tintColor={palette.textSecondary} />
+        </Pressable>
       </View>
+      <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
       {errors.map((message) => (
         <Text key={message} style={[styles.error, { color: palette.error }]}>
           {message}

@@ -46,4 +46,14 @@ describe('strings', () => {
     expect(jaStrings.onboarding.start).toBe('\u306f\u3058\u3081\u308b');
     expect(enStrings.onboarding.start).toBe('Get Started');
   });
+
+  it('the about sheet has three steps in both languages, and names the app', () => {
+    expect(jaStrings.about.steps).toHaveLength(3);
+    expect(enStrings.about.steps).toHaveLength(3);
+    expect(jaStrings.about.steps[2]).toContain(ja.CFBundleDisplayName);
+    expect(enStrings.about.steps[2]).toContain(en.CFBundleDisplayName);
+    expect(enStrings.about.shareHeading).toBe(`Add ${en.CFBundleDisplayName} to the share sheet`);
+    expect(enStrings.about.title).toBe('About');
+    expect(jaStrings.about.title).toBe('\u60c5\u5831');
+  });
 });
