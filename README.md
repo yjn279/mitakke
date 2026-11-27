@@ -62,6 +62,10 @@ eas build -p ios --profile simulator
 
 DB のスキーマは `src/db/sql.ts` の1か所にあり、変えたときはアプリ（Expo Go なら Expo Go）を消して入れ直す。
 
+## 一覧
+
+各行はサムネイル（無い間はプラットフォームのアイコン、取得中は進行表示）、タイトル（無ければ共有テキスト、それも無ければドメイン）、プラットフォームのアイコン、発信者、保存日。取得に失敗した行は小さく一文を添える。行を左にスワイプすると「削除」が出て、押すと項目・検索の索引・サムネイルのファイルが消える（`src/db/index.ts` の `deleteItem`）。0件のときは共有の仕方と URL の貼り付けを案内し、検索で0件のときは「見つかりませんでした」だけを出す。ライト/ダークは端末に従い、色・余白・文字サイズは `src/theme/` だけで定義する。
+
 ## 表示名と言語
 
 表示名の正は `locales/ja.json`（ミタッケ）と `locales/en.json`（Mitakke）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。
@@ -70,9 +74,10 @@ DB のスキーマは `src/db/sql.ts` の1か所にあり、変えたときは�
 
 ```
 src/app/        ルート（ホーム）
-src/db/         SQLite のスキーマ・登録・検索
+src/components/ 一覧の行（スワイプ削除）・プラットフォームのアイコン・空の状態
+src/db/         SQLite のスキーマ・登録・検索・削除
 src/inbox/      inbox の検証と取り込み
-src/i18n/       日英の文言
+src/i18n/       日英の文言（`src/` で日本語を書くのはここだけ。コメントとテスト名は英語、日本語のテストデータは `\u` エスケープ）
 src/lib/        純粋な関数（URL の判定と正規化、日付、ID）
 src/meta/       メタデータの抽出・取得の流れ・サムネイルの保存
 src/theme/      色・余白・文字サイズ

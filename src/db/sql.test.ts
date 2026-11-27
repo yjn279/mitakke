@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import {
   buildSearch,
+  DELETE_ITEM,
   metaParams,
   SCHEMA,
   SELECT_ITEMS,
@@ -33,16 +34,16 @@ function search(db: Db, query: string): string[] {
     .map((r) => r.url as string);
 }
 
-describe('スキーマと登録', () => {
-  it('スキーマは何度流してもよい', () => {
+describe('schema and registration', () => {
+  it('the schema can run any number of times', () => {
     const db = openDb();
     expect(() => db.exec(SCHEMA)).not.toThrow();
   });
 
-  it('登録した項目を保存日時の新しい順に返す', () => {
+  it('returns registered items newest first', () => {
     const db = openDb();
     save(db, 'https://example.com/old', '', 1000);
-    save(db, 'https://example.com/new', 'メモ', 3000);
+    save(db, 'https://example.com/new', 'memo', 3000);
     save(db, 'https://example.com/mid', '', 2000);
     const rows = db.prepare(SELECT_ITEMS).all();
     expect(rows.map((r) => r.url)).toEqual([
@@ -50,85 +51,85 @@ describe('スキーマと登録', () => {
       'https://example.com/mid',
       'https://example.com/old',
     ]);
-    expect(rows[0]).toMatchObject({ text: 'メモ', savedAt: 3000 });
+    expect(rows[0]).toMatchObject({ text: 'memo', savedAt: 3000 });
   });
 
-  it('同じ ID の再登録で件数が増えない', () => {
+  it('registering the same ID again does not add a row', () => {
     const db = openDb();
     save(db, 'https://example.com', '', 1000, 'a');
     save(db, 'https://example.com', '', 1000, 'a');
     expect(db.prepare(SELECT_ITEMS).all()).toHaveLength(1);
   });
 
-  it('同じ正規化 URL の再保存で件数が増えず、保存日時・URL・共有テキストが更新される', () => {
+  it('saving the same normalized URL again adds no row and updates saved time, URL and shared text', () => {
     const db = openDb();
-    save(db, 'https://www.example.com/a?utm_source=x', 'メモ', 1000);
+    save(db, 'https://www.example.com/a?utm_source=x', '\u30e1\u30e2', 1000);
     save(db, 'https://example.com/a/', '', 2000);
     let rows = db.prepare(SELECT_ITEMS).all();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ url: 'https://example.com/a/', text: 'メモ', savedAt: 2000 });
+    expect(rows[0]).toMatchObject({ url: 'https://example.com/a/', text: '\u30e1\u30e2', savedAt: 2000 });
 
-    save(db, 'https://example.com/a#top', '新しいメモ', 3000);
+    save(db, 'https://example.com/a#top', '\u65b0\u3057\u3044\u30e1\u30e2', 3000);
     rows = db.prepare(SELECT_ITEMS).all();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ text: '新しいメモ', savedAt: 3000 });
+    expect(rows[0]).toMatchObject({ text: '\u65b0\u3057\u3044\u30e1\u30e2', savedAt: 3000 });
   });
 
-  it('再保存の後も検索の索引が最新の内容に一致する', () => {
+  it('the search index matches the latest content after a re-save', () => {
     const db = openDb();
-    save(db, 'https://example.com/a', 'ふるいメモ', 1000);
-    save(db, 'https://example.com/a?utm_source=x', 'あたらしいメモ', 2000);
-    expect(search(db, 'ふるい')).toEqual([]);
-    expect(search(db, 'あたらしい')).toEqual(['https://example.com/a?utm_source=x']);
+    save(db, 'https://example.com/a', '\u3075\u308b\u3044\u30e1\u30e2', 1000);
+    save(db, 'https://example.com/a?utm_source=x', '\u3042\u305f\u3089\u3057\u3044\u30e1\u30e2', 2000);
+    expect(search(db, '\u3075\u308b\u3044')).toEqual([]);
+    expect(search(db, '\u3042\u305f\u3089\u3057\u3044')).toEqual(['https://example.com/a?utm_source=x']);
   });
 
-  it('URL として読めない項目は登録できない', () => {
+  it('an unreadable URL cannot be registered', () => {
     expect(() => upsertParams({ id: 'a', url: 'cat', text: '', savedAt: 1 })).toThrow();
   });
 });
 
-describe('検索', () => {
+describe('search', () => {
   function seeded() {
     const db = openDb();
     save(db, 'https://www.youtube.com/watch?v=abc', '', 1000);
-    save(db, 'https://example.com/recipe', '今夜のカレーの作り方', 2000);
+    save(db, 'https://example.com/recipe', '\u4eca\u591c\u306e\u30ab\u30ec\u30fc\u306e\u4f5c\u308a\u65b9', 2000);
     save(db, 'https://example.com/cat', 'Cat video', 3000);
     save(db, 'https://x.com/a/status/1', '100% done_ok', 4000);
     save(db, 'https://example.org/q', 'say "hi" -x * AND more', 5000);
     return db;
   }
 
-  it('空の検索語は全件を新しい順に返す', () => {
-    expect(search(seeded(), '  　 ')).toHaveLength(5);
+  it('an empty query returns everything newest first', () => {
+    expect(search(seeded(), '  \u3000 ')).toHaveLength(5);
   });
 
-  it('3文字以上の英語の語（大文字小文字を区別しない）', () => {
+  it('English terms of 3+ characters (case-insensitive)', () => {
     expect(search(seeded(), 'CAT')).toEqual(['https://example.com/cat']);
   });
 
-  it('3文字以上の日本語の語', () => {
-    expect(search(seeded(), 'カレーの')).toEqual(['https://example.com/recipe']);
+  it('Japanese terms of 3+ characters', () => {
+    expect(search(seeded(), '\u30ab\u30ec\u30fc\u306e')).toEqual(['https://example.com/recipe']);
   });
 
-  it('2文字以下の語は LIKE で探す', () => {
-    expect(search(seeded(), 'カレ')).toEqual(['https://example.com/recipe']);
+  it('terms of 2 or fewer characters use LIKE', () => {
+    expect(search(seeded(), '\u30ab\u30ec')).toEqual(['https://example.com/recipe']);
     expect(search(seeded(), 'hi')).toEqual(['https://example.org/q']);
   });
 
-  it('URL・ドメイン・プラットフォーム名でも探せる', () => {
+  it('URL, domain and platform name are searchable', () => {
     expect(search(seeded(), 'recipe')).toEqual(['https://example.com/recipe']);
     expect(search(seeded(), 'example.org')).toEqual(['https://example.org/q']);
     expect(search(seeded(), 'youtube')).toEqual(['https://www.youtube.com/watch?v=abc']);
   });
 
-  it('複数の語はすべてを含むものだけ（半角・全角の空白区切り）', () => {
+  it('multiple terms must all match (half-width or full-width space)', () => {
     expect(search(seeded(), 'example video')).toEqual(['https://example.com/cat']);
-    expect(search(seeded(), 'example　video')).toEqual(['https://example.com/cat']);
-    expect(search(seeded(), 'example カレ')).toEqual(['https://example.com/recipe']);
+    expect(search(seeded(), 'example\u3000video')).toEqual(['https://example.com/cat']);
+    expect(search(seeded(), 'example \u30ab\u30ec')).toEqual(['https://example.com/recipe']);
     expect(search(seeded(), 'example youtube')).toEqual([]);
   });
 
-  it('FTS の構文になる文字を打っても落ちず、文字として探す', () => {
+  it('FTS syntax characters do not break and are searched literally', () => {
     const db = seeded();
     expect(search(db, '"hi"')).toEqual(['https://example.org/q']);
     expect(search(db, '"')).toEqual(['https://example.org/q']);
@@ -140,7 +141,7 @@ describe('検索', () => {
     expect(search(db, 'NEAR(a b)')).toEqual([]);
   });
 
-  it('LIKE の % と _ は文字として扱う', () => {
+  it('LIKE % and _ are literal', () => {
     const db = seeded();
     expect(search(db, '%')).toEqual(['https://x.com/a/status/1']);
     expect(search(db, '_')).toEqual(['https://x.com/a/status/1']);
@@ -149,7 +150,7 @@ describe('検索', () => {
     expect(search(db, '\\')).toEqual([]);
   });
 
-  it('結果は保存日時の新しい順', () => {
+  it('results are newest first', () => {
     expect(search(seeded(), 'example')).toEqual([
       'https://example.org/q',
       'https://example.com/cat',
@@ -175,48 +176,48 @@ function statusOf(db: Db, id: string): string {
   return db.prepare('SELECT status FROM items WHERE id = ?').get(id)?.status as string;
 }
 
-describe('メタデータ', () => {
-  it('登録直後は取得待ちで、取得待ちの一覧に出る', () => {
+describe('metadata', () => {
+  it('right after registration an item is pending and listed as pending', () => {
     const db = openDb();
     save(db, 'https://example.com/a', '', 1000, 'a');
     expect(db.prepare(SELECT_PENDING).all()).toEqual([{ id: 'a', url: 'https://example.com/a' }]);
     expect(db.prepare(SELECT_ITEMS).get()).toMatchObject({ status: 'pending', title: '', author: '', thumbnail: '' });
   });
 
-  it('取得結果を書くと取得待ちから外れ、値と状態が読める', () => {
+  it('writing the result removes it from pending and exposes values and status', () => {
     const db = openDb();
     save(db, 'https://example.com/a', '', 1000, 'a');
-    applyMeta(db, 'a', { title: 'タイトル', author: '@jack', thumbnail: 'a.jpg' });
+    applyMeta(db, 'a', { title: 'Title', author: '@jack', thumbnail: 'a.jpg' });
     expect(db.prepare(SELECT_PENDING).all()).toEqual([]);
     expect(db.prepare(SELECT_ITEMS).get()).toMatchObject({
-      title: 'タイトル',
+      title: 'Title',
       author: '@jack',
       thumbnail: 'a.jpg',
       status: 'ok',
     });
   });
 
-  it('タイトル・発信者・説明文・ドメイン・プラットフォーム名で検索に当たる（3文字以上と2文字以下）', () => {
+  it('title, author, description, domain and platform name are searchable (3+ and 2 or fewer characters)', () => {
     const db = openDb();
     save(db, 'https://www.youtube.com/watch?v=abc', '', 1000, 'yt');
     save(db, 'https://example.com/other', '', 2000, 'other');
-    applyMeta(db, 'yt', { title: '動物園の象', author: 'jawed', description: 'First video on YouTube' });
+    applyMeta(db, 'yt', { title: '\u52d5\u7269\u5712\u306e\u8c61', author: 'jawed', description: 'First video on YouTube' });
     applyMeta(db, 'other', {});
     const find = (q: string) => search(db, q);
     const yt = ['https://www.youtube.com/watch?v=abc'];
-    expect(find('動物園')).toEqual(yt);
-    expect(find('象')).toEqual(yt);
+    expect(find('\u52d5\u7269\u5712')).toEqual(yt);
+    expect(find('\u8c61')).toEqual(yt);
     expect(find('jawed')).toEqual(yt);
     expect(find('jw')).toEqual([]);
     expect(find('ja')).toEqual(yt);
     expect(find('First video')).toEqual(yt);
     expect(find('youtube.com')).toEqual(yt);
     expect(find('YouTube')).toEqual(yt);
-    expect(find('動物園 jawed')).toEqual(yt);
-    expect(find('動物園 nothing')).toEqual([]);
+    expect(find('\u52d5\u7269\u5712 jawed')).toEqual(yt);
+    expect(find('\u52d5\u7269\u5712 nothing')).toEqual([]);
   });
 
-  it('取得結果の書き込みで検索の索引が更新され、古い値では当たらなくなる', () => {
+  it('writing a result updates the search index so old values no longer match', () => {
     const db = openDb();
     save(db, 'https://example.com/a', '', 1000, 'a');
     applyMeta(db, 'a', { title: 'before title' });
@@ -225,7 +226,7 @@ describe('メタデータ', () => {
     expect(search(db, 'after')).toEqual(['https://example.com/a']);
   });
 
-  it('failed の項目は再保存で取得待ちに戻り、ok は戻らない', () => {
+  it('a failed item returns to pending on re-save; ok does not', () => {
     const db = openDb();
     save(db, 'https://example.com/a', '', 1000, 'a');
     save(db, 'https://example.com/b', '', 1000, 'b');
@@ -239,10 +240,48 @@ describe('メタデータ', () => {
     expect(db.prepare(SELECT_PENDING).all()).toHaveLength(1);
   });
 
-  it('取得待ちの再保存は取得待ちのまま', () => {
+  it('re-saving a pending item keeps it pending', () => {
     const db = openDb();
     save(db, 'https://example.com/a', '', 1000, 'a');
     save(db, 'https://example.com/a', '', 2000, 'a2');
     expect(statusOf(db, 'a')).toBe('pending');
+  });
+});
+
+describe('delete', () => {
+  const indexed = (db: Db, term: string) =>
+    db.prepare('SELECT rowid FROM items_fts WHERE items_fts MATCH ?').all(`"${term}"`);
+
+  it('removes the item and its search index entries, and returns the thumbnail name', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', 'shared note', 1000, 'a');
+    save(db, 'https://example.com/b', '', 2000, 'b');
+    applyMeta(db, 'a', { title: 'unique-title', author: 'writer-a', description: 'desc-a', thumbnail: 'a.jpg' });
+    expect(indexed(db, 'unique-title')).toHaveLength(1);
+
+    expect(db.prepare(DELETE_ITEM).all('a')).toEqual([{ thumbnail: 'a.jpg' }]);
+
+    expect(db.prepare(SELECT_ITEMS).all().map((r) => r.id)).toEqual(['b']);
+    for (const term of ['unique-title', 'writer-a', 'desc-a', 'shared note', 'https://example.com/a']) {
+      expect(indexed(db, term)).toEqual([]);
+    }
+    expect(indexed(db, 'https://example.com/b')).toHaveLength(1);
+    // The external-content index must agree with the table.
+    expect(() => db.exec("INSERT INTO items_fts(items_fts) VALUES ('integrity-check')")).not.toThrow();
+  });
+
+  it('deleting an unknown ID changes nothing', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    expect(db.prepare(DELETE_ITEM).all('missing')).toEqual([]);
+    expect(db.prepare(SELECT_ITEMS).all()).toHaveLength(1);
+  });
+
+  it('the same URL can be saved again after deletion', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    db.prepare(DELETE_ITEM).all('a');
+    save(db, 'https://example.com/a', '', 2000, 'a2');
+    expect(db.prepare(SELECT_ITEMS).all()).toHaveLength(1);
   });
 });

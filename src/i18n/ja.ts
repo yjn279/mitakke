@@ -1,4 +1,5 @@
 import locale from '../../locales/ja.json';
+import type { InboxError } from '../inbox/parse';
 
 const name = locale.CFBundleDisplayName;
 
@@ -6,9 +7,30 @@ export const ja = {
   name,
   searchPlaceholder: '検索、または URL を貼り付け',
   save: '保存',
+  delete: '削除',
   noMatches: '見つかりませんでした',
   fetchFailed: '情報を取得できませんでした',
+  emptyShare: `どのアプリでも、共有ボタンから${name}を選ぶと、ここに残ります。`,
+  emptyPaste: '上の欄に URL を貼り付けて追加することもできます。',
   appGroupUnavailable: '共有の保存場所にアクセスできません',
   importFailed: (reason: string) => `共有された項目を取り込めませんでした（${reason}）`,
   openFailed: (reason: string) => `開けませんでした（${reason}）`,
+  inboxError: {
+    jsonSyntax: 'JSON として読めません',
+    notObject: 'オブジェクトではありません',
+    idInvalid: 'id が小文字の UUID ではありません',
+    urlMissing: 'url がありません',
+    urlUnreadable: 'url が URL として読めません',
+    urlNotHttp: 'url が http / https ではありません',
+    urlNoHost: 'url にホストがありません',
+    textInvalid: 'text が文字列でも null でもありません',
+    savedAtFormat: 'savedAt が ISO 8601（UTC）ではありません',
+    savedAtUnreadable: 'savedAt が日時として読めません',
+  } satisfies Record<InboxError, string>,
+  platform: { youtube: 'YouTube', x: 'X', tiktok: 'TikTok', instagram: 'Instagram', web: 'Web' },
+  /** 保存日。今年なら月日だけ、それ以外は年も付く。 */
+  date: (year: number, month: number, day: number, withYear: boolean) =>
+    `${withYear ? `${year}年` : ''}${month}月${day}日`,
+  /** 行の読み上げ用に要素をつなぐ */
+  joinLabel: (parts: string[]) => parts.join('、'),
 };

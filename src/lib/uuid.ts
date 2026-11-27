@@ -1,4 +1,4 @@
-/** 小文字の UUID v4（手動追加の項目の ID。端末内で重複しなければよく、暗号用途ではない）。 */
+/** A lowercase UUID v4 (ID of a manually added item; unique on device, not for cryptography). */
 export function newId(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = Math.floor(Math.random() * 16);

@@ -5,10 +5,10 @@ import { createLimiter, withTimeout } from './async';
 import { encodeNonAscii, thumbnailFileName } from './sources';
 import { failedMeta, resolveMeta, type MetaIo, type MetaResult } from './resolve';
 import { FETCH_TIMEOUT_MS, MAX_CONCURRENT_FETCHES } from './limits';
-import { downloadThumbnail } from './thumbnails';
+import { deleteThumbnail, downloadThumbnail } from './thumbnails';
 
 const limit = createLimiter(MAX_CONCURRENT_FETCHES);
-/** 取得待ちに入れた項目。前面復帰などで同じ項目を二重に走らせない。 */
+/** Items already queued. Keeps the same item from running twice, for example on returning to the foreground. */
 const inProgress = new Set<string>();
 
 function ioFor(id: string, signal: AbortSignal): MetaIo {
@@ -27,16 +27,18 @@ async function process(db: SQLiteDatabase, item: { id: string; url: string }): P
   try {
     result = await withTimeout(FETCH_TIMEOUT_MS, (signal) => resolveMeta(item.url, ioFor(item.id, signal)));
   } catch (e) {
-    // 打ち切りなど、取得の流れの外で起きた失敗。取得待ちのまま残さず failed にする。
+    // A failure outside the fetch flow, such as a timeout. Mark it failed instead of leaving it pending.
     result = failedMeta(item.url, e);
   }
   if (result.status === 'failed') console.warn(`metadata fetch failed: ${item.url}: ${result.error}`);
-  await db.runAsync(UPDATE_META, ...metaParams(item.id, result));
+  const { changes } = await db.runAsync(UPDATE_META, ...metaParams(item.id, result));
+  // The item was deleted while fetching: remove the thumbnail that was just saved.
+  if (changes === 0 && result.thumbnail) deleteThumbnail(result.thumbnail);
 }
 
 /**
- * 取得待ち（pending）の項目をすべて取得し、1件終わるごとに onUpdated を呼ぶ。
- * 検索の絞り込みとは無関係に、DB の取得待ちを見る。
+ * Fetches every pending item and calls onUpdated after each one.
+ * Looks at the pending items in the DB, regardless of the current search.
  */
 export async function fetchPending(db: SQLiteDatabase, onUpdated: () => void): Promise<void> {
   const pending = await db.getAllAsync<{ id: string; url: string }>(SELECT_PENDING);

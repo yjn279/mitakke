@@ -1,4 +1,4 @@
-/** 1件のメタデータの取得と状態の決定。通信とサムネイルの保存は引数で受ける（純粋）。 */
+/** Fetches one item's metadata and decides its status. Requests and the thumbnail save come in as arguments (pure). */
 
 import { parseUrl, platformOf } from '../lib/url';
 import { parseMeta } from './html';
@@ -15,13 +15,13 @@ import {
 export type FetchedPage = {
   status: number;
   text: string;
-  /** リダイレクト後の最終 URL */
+  /** The final URL after redirects */
   url: string;
 };
 
 export type MetaIo = {
   get(url: string): Promise<FetchedPage>;
-  /** 画像をダウンロードして保存し、保存名を返す。 */
+  /** Downloads and saves the image, and returns the saved name. */
   saveThumbnail(imageUrl: string): Promise<string>;
 };
 
@@ -29,10 +29,10 @@ export type MetaResult = {
   title: string | null;
   author: string | null;
   description: string | null;
-  /** 保存したサムネイルのファイル名 */
+  /** File name of the saved thumbnail */
   thumbnail: string | null;
   status: 'ok' | 'failed';
-  /** failed の理由（記録と報告用） */
+  /** Why it failed (for logging and reporting) */
   error: string | null;
 };
 
@@ -52,7 +52,7 @@ async function lookup(url: string, io: MetaIo): Promise<Found> {
     case 'x': {
       const page = await getOk(io, `https://publish.x.com/oembed?url=${encodeURIComponent(url)}`);
       const found = parseXOembed(JSON.parse(page.text));
-      // 画像は取れれば使う（D29）。ページ側が取れなくても、主な取得元（oEmbed）が取れていれば失敗にしない。
+      // The image is used when available. A failed page fetch is not a failure if the main source (oEmbed) worked.
       try {
         const html = await getOk(io, encodeNonAscii(url));
         return { ...found, imageUrl: parseMeta(html.text, html.url).imageUrl };
@@ -77,7 +77,7 @@ async function lookup(url: string, io: MetaIo): Promise<Found> {
   }
 }
 
-/** 取得に失敗したときの結果。URL から決まる発信者は残す。 */
+/** The result of a failed fetch. The author decided by the URL is kept. */
 export function failedMeta(url: string, error: unknown): MetaResult {
   return {
     title: null,
@@ -90,8 +90,8 @@ export function failedMeta(url: string, error: unknown): MetaResult {
 }
 
 /**
- * 通信の失敗、HTTP エラー、主な取得元にタイトルが無い、サムネイルの保存失敗のどれかで failed
- * （D30）。それまでに取れた値は残す。サムネイルの元の画像が無いだけなら ok。
+ * Failed on a request failure, an HTTP error, a missing title from the main source, or a
+ * thumbnail save failure. Values obtained so far are kept. A missing source image alone is ok.
  */
 export async function resolveMeta(url: string, io: MetaIo): Promise<MetaResult> {
   const result: MetaResult = { ...failedMeta(url, ''), status: 'ok', error: null };

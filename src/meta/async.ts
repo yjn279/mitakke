@@ -1,6 +1,6 @@
-/** 非同期処理の補助（純粋。React Native / Expo に依存しない）。 */
+/** Async helpers (pure; no React Native / Expo). */
 
-/** 同時に走らせる処理を max 件までにする。空いた枠は待っている処理へ直接渡す。 */
+/** Runs at most max tasks at once. A freed slot goes directly to a waiting task. */
 export function createLimiter(max: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -17,7 +17,7 @@ export function createLimiter(max: number) {
   };
 }
 
-/** ms 経っても終わらなければ signal を中断して失敗にする。 */
+/** Aborts the signal and fails if not finished within ms. */
 export function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;

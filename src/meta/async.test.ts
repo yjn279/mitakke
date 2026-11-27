@@ -2,14 +2,14 @@ import { createLimiter, withTimeout } from './async';
 import { FETCH_TIMEOUT_MS, MAX_CONCURRENT_FETCHES } from './limits';
 
 describe('limits', () => {
-  it('打ち切りは10秒、同時実行は3件', () => {
+  it('cuts off at 10 seconds and runs 3 at once', () => {
     expect(FETCH_TIMEOUT_MS).toBe(10_000);
     expect(MAX_CONCURRENT_FETCHES).toBe(3);
   });
 });
 
 describe('createLimiter', () => {
-  it('同時に走るのは max 件まで。すべて完了し、結果が返る', async () => {
+  it('runs at most max at once; all finish and results return', async () => {
     const limit = createLimiter(MAX_CONCURRENT_FETCHES);
     let running = 0;
     let peak = 0;
@@ -28,7 +28,7 @@ describe('createLimiter', () => {
     expect(results).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
-  it('失敗した処理も枠を返す', async () => {
+  it('a failed task also frees its slot', async () => {
     const limit = createLimiter(1);
     await expect(limit(() => Promise.reject(new Error('x')))).rejects.toThrow('x');
     await expect(limit(async () => 'ok')).resolves.toBe('ok');
@@ -36,10 +36,10 @@ describe('createLimiter', () => {
 });
 
 describe('withTimeout', () => {
-  it('間に合えば結果を返す', async () => {
+  it('returns the result when in time', async () => {
     await expect(withTimeout(1000, async () => 'done')).resolves.toBe('done');
   });
-  it('間に合わなければ失敗にして signal を中断する', async () => {
+  it('fails and aborts the signal when too late', async () => {
     let aborted = false;
     await expect(
       withTimeout(10, (signal) => {

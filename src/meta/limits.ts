@@ -1,7 +1,7 @@
-/** メタデータ取得の上限。ここだけで決める。 */
+/** Limits of metadata fetching. Decided only here. */
 
-/** 1件の取得（通信とサムネイルの保存すべて）を打ち切るまでの時間 */
+/** Time until one fetch (all requests and the thumbnail save) is cut off */
 export const FETCH_TIMEOUT_MS = 10_000;
 
-/** 同時に取得する件数 */
+/** Number of fetches running at once */
 export const MAX_CONCURRENT_FETCHES = 3;

@@ -3,13 +3,33 @@ import type { ja } from './ja';
 
 const name = locale.CFBundleDisplayName;
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 export const en: typeof ja = {
   name,
   searchPlaceholder: 'Search, or paste a URL',
   save: 'Save',
+  delete: 'Delete',
   noMatches: 'No matches',
   fetchFailed: "Couldn't load details",
+  emptyShare: `In any app, tap Share and choose ${name} to keep it here.`,
+  emptyPaste: 'You can also paste a URL above to add it.',
   appGroupUnavailable: "Can't access shared storage",
   importFailed: (reason) => `Couldn't import shared items (${reason})`,
   openFailed: (reason) => `Couldn't open (${reason})`,
+  inboxError: {
+    jsonSyntax: 'Not valid JSON',
+    notObject: 'Not an object',
+    idInvalid: 'id is not a lowercase UUID',
+    urlMissing: 'url is missing',
+    urlUnreadable: 'url is not a readable URL',
+    urlNotHttp: 'url is not http or https',
+    urlNoHost: 'url has no host',
+    textInvalid: 'text is neither a string nor null',
+    savedAtFormat: 'savedAt is not ISO 8601 (UTC)',
+    savedAtUnreadable: 'savedAt is not a readable date',
+  },
+  platform: { youtube: 'YouTube', x: 'X', tiktok: 'TikTok', instagram: 'Instagram', web: 'Web' },
+  date: (year, month, day, withYear) => `${MONTHS[month - 1]} ${day}${withYear ? `, ${year}` : ''}`,
+  joinLabel: (parts) => parts.join(', '),
 };

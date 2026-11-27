@@ -10,6 +10,8 @@ const palettes = {
     accent: '#0A5CFF',
     onAccent: '#FFFFFF',
     error: '#C62828',
+    destructive: '#E5484D',
+    onDestructive: '#FFFFFF',
   },
   dark: {
     background: '#000000',
@@ -20,16 +22,21 @@ const palettes = {
     accent: '#4C8DFF',
     onAccent: '#000000',
     error: '#FF6B6B',
+    destructive: '#E5484D',
+    onDestructive: '#FFFFFF',
   },
 };
 
 export type Palette = typeof palettes.light;
 
-export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24 }
+export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24, xxlarge: 48 };
 
 export const radius = 12;
 
 export const fontSize = { small: 13, body: 16 };
+
+/** Thumbnail edge of a list row */
+export const thumbnailSize = 72;
 
 export function usePalette(): Palette {
   return useColorScheme() === 'dark' ? palettes.dark : palettes.light;

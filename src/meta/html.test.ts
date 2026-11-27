@@ -3,47 +3,47 @@ import { absoluteUrl, decodeEntities, parseMeta } from './html';
 const page = 'https://example.com/a/b?x=1';
 
 describe('parseMeta', () => {
-  it('OGP の title・description・image を取る', () => {
+  it('reads OGP title, description and image', () => {
     const html = `<head>
-      <meta property="og:title" content="OG タイトル">
-      <meta property="og:description" content="説明文">
+      <meta property="og:title" content="OG \u30bf\u30a4\u30c8\u30eb">
+      <meta property="og:description" content="\u8aac\u660e\u6587">
       <meta property="og:image" content="https://example.com/og.png">
-      <title>無視される</title></head>`;
+      <title>\u7121\u8996\u3055\u308c\u308b</title></head>`;
     expect(parseMeta(html, page)).toEqual({
-      title: 'OG タイトル',
-      description: '説明文',
+      title: 'OG \u30bf\u30a4\u30c8\u30eb',
+      description: '\u8aac\u660e\u6587',
       imageUrl: 'https://example.com/og.png',
     });
   });
 
-  it('属性の順序が逆でも取れる', () => {
-    const html = '<meta content="逆順" property="og:title"><meta content="https://example.com/i.jpg" property="og:image">';
-    expect(parseMeta(html, page)).toMatchObject({ title: '逆順', imageUrl: 'https://example.com/i.jpg' });
+  it('reads attributes in reverse order', () => {
+    const html = '<meta content="\u9006\u9806" property="og:title"><meta content="https://example.com/i.jpg" property="og:image">';
+    expect(parseMeta(html, page)).toMatchObject({ title: '\u9006\u9806', imageUrl: 'https://example.com/i.jpg' });
   });
 
-  it('content の中の逆の引用符で切れない', () => {
+  it('is not cut by the other quote inside content', () => {
     expect(parseMeta(`<meta property="og:title" content="Don't">`, page).title).toBe("Don't");
     expect(parseMeta(`<meta property='og:title' content='Say "hi"'>`, page).title).toBe('Say "hi"');
     expect(parseMeta(`<meta content="Don't" property="og:title">`, page).title).toBe("Don't");
   });
 
-  it('content の中に > があっても切れない', () => {
+  it('is not cut by > inside content', () => {
     expect(parseMeta('<meta property="og:title" content="a > b">', page).title).toBe('a > b');
   });
 
-  it('10進と16進の文字参照を戻す', () => {
+  it('restores decimal and hexadecimal references', () => {
     const html = '<meta property="og:title" content="It&#39;s &#x27;ok&#x27; &amp; &#x1F600; &lt;3">';
     expect(parseMeta(html, page).title).toBe("It's 'ok' & \u{1F600} <3");
   });
 
-  it('OGP が無ければ Twitter カード、それも無ければ <title>', () => {
+  it('falls back from OGP to the Twitter card, then to <title>', () => {
     const twitter = '<meta name="twitter:title" content="TW"><meta name="twitter:image" content="/t.png"><title>T</title>';
     expect(parseMeta(twitter, page)).toMatchObject({ title: 'TW', imageUrl: 'https://example.com/t.png' });
     const plain = '<title>\n  Plain &amp; Title \n</title><meta name="description" content="D">';
     expect(parseMeta(plain, page)).toEqual({ title: 'Plain & Title', description: 'D', imageUrl: null });
   });
 
-  it('何も無い HTML は全部 null', () => {
+  it('HTML with nothing gives all null', () => {
     expect(parseMeta('<html><body>nothing</body></html>', page)).toEqual({
       title: null,
       description: null,
@@ -52,29 +52,29 @@ describe('parseMeta', () => {
     expect(parseMeta('', page).title).toBeNull();
   });
 
-  it('空の content は無いものとして次に進む', () => {
+  it('an empty content counts as missing and moves on', () => {
     expect(parseMeta('<meta property="og:title" content=""><title>T</title>', page).title).toBe('T');
   });
 });
 
 describe('decodeEntities', () => {
-  it('解釈できない参照や範囲外はそのまま', () => {
+  it('unreadable or out-of-range references stay as they are', () => {
     expect(decodeEntities('&unknown; &#0; &#xD800; &#99999999;')).toBe('&unknown; &#0; &#xD800; &#99999999;');
   });
-  it('一度だけ戻す', () => {
+  it('decodes only once', () => {
     expect(decodeEntities('&amp;lt;')).toBe('&lt;');
   });
 });
 
 describe('absoluteUrl', () => {
-  it('絶対・プロトコル相対・ルート相対・ディレクトリ相対を http(s) の絶対 URL にする', () => {
+  it('resolves absolute, protocol-relative, root-relative and directory-relative URLs', () => {
     expect(absoluteUrl('https://cdn.example.com/a.png', page)).toBe('https://cdn.example.com/a.png');
     expect(absoluteUrl('//cdn.example.com/a.png', page)).toBe('https://cdn.example.com/a.png');
     expect(absoluteUrl('/a.png', page)).toBe('https://example.com/a.png');
     expect(absoluteUrl('a.png', page)).toBe('https://example.com/a/a.png');
     expect(absoluteUrl('a.png', 'https://example.com')).toBe('https://example.com/a.png');
   });
-  it('http(s) 以外は null', () => {
+  it('anything but http(s) is null', () => {
     expect(absoluteUrl('data:image/png;base64,AAAA', page)).toBeNull();
   });
 });

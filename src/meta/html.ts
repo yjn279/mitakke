@@ -1,4 +1,4 @@
-/** HTML からの抽出（純粋。DOM に依存しない）。OGP → Twitter カード → <title> の順。 */
+/** Extraction from HTML (pure; no DOM). Order: OGP, Twitter card, <title>. */
 
 const NAMED_ENTITIES = new Map([
   ['amp', '&'],
@@ -9,7 +9,7 @@ const NAMED_ENTITIES = new Map([
   ['nbsp', ' '],
 ]);
 
-/** 名前付き（主なもの）・10進・16進の文字参照を戻す。解釈できないものはそのまま残す。 */
+/** Restores named (the main ones), decimal and hexadecimal character references. Unreadable ones stay as they are. */
 export function decodeEntities(text: string): string {
   return text.replace(
     /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));/g,
@@ -22,7 +22,7 @@ export function decodeEntities(text: string): string {
   );
 }
 
-/** 空白を1つにまとめ、前後を除く。 */
+/** Collapses whitespace into one space and trims. */
 export function tidy(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -30,7 +30,7 @@ export function tidy(text: string): string {
 const META_TAG = /<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
-/** `<meta>` の property / name → content。同じキーは先に出たものを使う。値の無いものは含めない。 */
+/** `<meta>` property / name to content. The first of the same key wins. Empty values are left out. */
 function metaTags(html: string): Map<string, string> {
   const found = new Map<string, string>();
   for (const tag of html.matchAll(META_TAG)) {
@@ -46,7 +46,7 @@ function metaTags(html: string): Map<string, string> {
   return found;
 }
 
-/** href を pageUrl を基準に http(s) の絶対 URL にする。解釈できなければ null。 */
+/** Resolves href against pageUrl into an absolute http(s) URL, or null if unreadable. */
 export function absoluteUrl(href: string, pageUrl: string): string | null {
   if (/^https?:\/\//i.test(href)) return href;
   if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return null;

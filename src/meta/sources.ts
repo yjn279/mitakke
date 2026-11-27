@@ -1,4 +1,4 @@
-/** 取得元ごとの応答の読み取り（純粋）。形が違うときは null を返し、例外にしない。 */
+/** Reads each source's response (pure). An unexpected shape returns null, never throws. */
 
 import { decodeEntities, tidy } from './html';
 import { parseUrl, platformOf } from '../lib/url';
@@ -22,7 +22,7 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** YouTube の oEmbed の応答 */
+/** The YouTube oEmbed response */
 export function parseYouTubeOembed(json: unknown): Found {
   const body = record(json);
   if (!body) return EMPTY;
@@ -34,7 +34,7 @@ export function parseYouTubeOembed(json: unknown): Found {
   };
 }
 
-/** X の oEmbed の応答。本文（最初の段落）をタイトルにする。 */
+/** The X oEmbed response. The body (first paragraph) becomes the title. */
 export function parseXOembed(json: unknown): Found {
   const html = text(record(json)?.html);
   const paragraph = html ? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(html) : null;
@@ -43,7 +43,7 @@ export function parseXOembed(json: unknown): Found {
   return { ...EMPTY, title: body || null };
 }
 
-/** TikTok のページ内 JSON（`__UNIVERSAL_DATA_FOR_REHYDRATION__`）。無い・形が違うときは空。 */
+/** The JSON in a TikTok page (`__UNIVERSAL_DATA_FOR_REHYDRATION__`). Empty when missing or malformed. */
 export function parseTikTokPage(html: string): Found {
   const script = /<script\b[^>]*\bid="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/i.exec(html);
   if (!script) return EMPTY;
@@ -65,13 +65,13 @@ export function parseTikTokPage(html: string): Found {
   };
 }
 
-/** Instagram の og:title（「<名前> on Instagram: …」）からの発信者。取れたときだけ。 */
+/** The author from the Instagram og:title (`<name> on Instagram: ...`), only when found. */
 export function instagramAuthor(ogTitle: string | null): string | null {
   const match = ogTitle ? /^(.+?) on Instagram\b/.exec(ogTitle) : null;
   return match ? match[1].trim() : null;
 }
 
-/** X・TikTok の URL に含まれる発信者（`@handle`）。無ければ null。 */
+/** The author (`@handle`) in an X or TikTok URL, or null. */
 export function authorFromUrl(url: string): string | null {
   const parsed = parseUrl(url);
   if (!parsed) return null;
@@ -87,12 +87,12 @@ export function authorFromUrl(url: string): string | null {
   return null;
 }
 
-/** 日本語など ASCII 以外の文字だけを %XX にする（既にある % は触らない）。 */
+/** Percent-encodes only non-ASCII characters (existing % are left alone). */
 export function encodeNonAscii(url: string): string {
   return url.replace(/[^\x00-\x7F]+/g, (run) => encodeURIComponent(run));
 }
 
-/** サムネイルの保存名。拡張子は URL のパスから、無ければ jpg。 */
+/** The saved thumbnail name. The extension comes from the URL path, else jpg. */
 export function thumbnailFileName(id: string, imageUrl: string): string {
   const extension = /\.(jpe?g|png|webp|gif)(?:[?#]|$)/i.exec(imageUrl)?.[1].toLowerCase();
   return `${id}.${extension ?? 'jpg'}`;

@@ -1,14 +1,13 @@
-import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getDb, saveItem, searchItems, type Item } from '../db';
-import { lang, strings } from '../i18n';
+import { EmptyState, NoMatches } from '../components/EmptyState';
+import { ItemRow } from '../components/ItemRow';
+import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
+import { strings } from '../i18n';
 import { importInbox } from '../inbox/import';
 import { fetchPending } from '../meta/run';
-import { thumbnailUri } from '../meta/thumbnails';
-import { formatSavedDate } from '../lib/date';
 import { urlFromInput } from '../lib/url';
 import { newId } from '../lib/uuid';
 import { fontSize, radius, spacing, usePalette } from '../theme';
@@ -26,12 +25,14 @@ export default function HomeScreen() {
   const [reloadCount, setReloadCount] = useState(0);
   const [version, setVersion] = useState(0);
   const [input, setInput] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  // URL ならば保存の対象、それ以外は検索語（D24）。
+  // A URL is something to save; anything else is a search term.
   const urlToSave = urlFromInput(input);
   const searchTerm = urlToSave ? '' : input;
 
-  // アプリが前面に戻るたびに取り込み直す。
+  // Import again every time the app returns to the foreground.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') setReloadCount((n) => n + 1);
@@ -66,6 +67,7 @@ export default function HomeScreen() {
         const loaded = await searchItems(await getDb(), searchTerm);
         if (cancelled) return;
         setItems(loaded);
+        setLoaded(true);
         setNow(Date.now());
       } catch (e) {
         if (!cancelled) setErrors([describe(e)]);
@@ -76,7 +78,7 @@ export default function HomeScreen() {
     };
   }, [version, searchTerm]);
 
-  // 取得待ちの項目を取得する。1件終わるごとに一覧を読み直す。
+  // Fetch pending items, reloading the list after each one.
   useEffect(() => {
     (async () => {
       try {
@@ -99,6 +101,16 @@ export default function HomeScreen() {
     }
   };
 
+  const remove = async (id: string) => {
+    setItems((current) => current.filter((item) => item.id !== id));
+    try {
+      await deleteItem(await getDb(), id);
+    } catch (e) {
+      setErrors([describe(e)]);
+    }
+    setVersion((n) => n + 1);
+  };
+
   const open = async (url: string) => {
     try {
       await Linking.openURL(url);
@@ -109,11 +121,6 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: palette.background }]}>
-      {errors.map((message) => (
-        <Text key={message} style={[styles.error, { color: palette.error }]}>
-          {message}
-        </Text>
-      ))}
       <View style={styles.inputRow}>
         <TextInput
           value={input}
@@ -136,43 +143,29 @@ export default function HomeScreen() {
           </Pressable>
         )}
       </View>
-      {searchTerm.trim() !== '' && items.length === 0 && (
-        <Text style={[styles.empty, { color: palette.textSecondary }]}>{strings.noMatches}</Text>
-      )}
+      {errors.map((message) => (
+        <Text key={message} style={[styles.error, { color: palette.error }]}>
+          {message}
+        </Text>
+      ))}
       <FlatList
         data={items}
+        extraData={openId}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => setOpenId(null)}
         keyExtractor={(item) => item.id}
+        contentContainerStyle={items.length === 0 ? styles.emptyList : undefined}
+        ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() => open(item.url)}
-            style={[styles.row, { borderBottomColor: palette.separator }]}>
-            {item.thumbnail !== '' && (
-              <Image source={{ uri: thumbnailUri(item.thumbnail) }} style={styles.thumbnail} contentFit="cover" />
-            )}
-            <View style={styles.rowBody}>
-              <Text numberOfLines={2} style={[styles.url, { color: palette.text }]}>
-                {item.title || item.url}
-              </Text>
-              {item.author !== '' && (
-                <Text numberOfLines={1} style={[styles.meta, { color: palette.textSecondary }]}>
-                  {item.author}
-                </Text>
-              )}
-              {item.text !== '' && (
-                <Text numberOfLines={2} style={[styles.meta, { color: palette.textSecondary }]}>
-                  {item.text}
-                </Text>
-              )}
-              {item.status === 'failed' && (
-                <Text style={[styles.meta, { color: palette.error }]}>{strings.fetchFailed}</Text>
-              )}
-              <Text style={[styles.meta, { color: palette.textSecondary }]}>
-                {formatSavedDate(item.savedAt, now, lang)}
-              </Text>
-            </View>
-          </Pressable>
+          <ItemRow
+            item={item}
+            now={now}
+            open={openId === item.id}
+            onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
+            onOpen={open}
+            onDelete={remove}
+          />
         )}
       />
     </SafeAreaView>
@@ -201,17 +194,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.medium + spacing.small,
   },
   saveLabel: { fontSize: fontSize.body, fontWeight: '600' },
-  empty: { fontSize: fontSize.body, padding: spacing.large, textAlign: 'center' },
-  error: { fontSize: fontSize.small, padding: spacing.large },
-  row: {
-    flexDirection: 'row',
-    gap: spacing.large,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.large,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  rowBody: { flex: 1, gap: spacing.small },
-  thumbnail: { width: 64, height: 64, borderRadius: radius / 2 },
-  url: { fontSize: fontSize.body },
-  meta: { fontSize: fontSize.small },
+  emptyList: { flexGrow: 1 },
+  error: { fontSize: fontSize.small, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
 });

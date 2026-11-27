@@ -1,4 +1,4 @@
-/** SQL の定義はこのファイルだけに置く（純粋な文字列。expo-sqlite に依存しない）。 */
+/** SQL definitions live only in this file (pure strings; no expo-sqlite). */
 
 import type { MetaResult } from '../meta/resolve';
 import { domainOf, normalizeUrl, parseUrl, platformOf } from '../lib/url';
@@ -41,9 +41,9 @@ END;
 `;
 
 /**
- * 登録。同じ ID、または同じ正規化 URL があれば新しい項目を作らず、
- * 保存日時・URL・共有テキスト（新しい方が空でなければ）を更新する。
- * 取得に失敗していた項目は取得待ちに戻す（D31）。
+ * Registration. The same ID or the same normalized URL updates the existing item instead of
+ * creating a new one: saved time, URL and shared text (if the new one is not empty).
+ * An item whose fetch failed goes back to pending.
  */
 export const UPSERT_ITEM = `
 INSERT INTO items (id, url, normalized_url, text, platform, domain, saved_at)
@@ -55,14 +55,17 @@ ON CONFLICT DO UPDATE SET
   status = CASE WHEN items.status = 'failed' THEN 'pending' ELSE items.status END
 `;
 
-/** 取得待ちの項目 */
+/** Deletes an item and returns its thumbnail name. The search index is cleared by the trigger. */
+export const DELETE_ITEM = 'DELETE FROM items WHERE id = ? RETURNING thumbnail';
+
+/** Items waiting for metadata */
 export const SELECT_PENDING = "SELECT id, url FROM items WHERE status = 'pending' ORDER BY saved_at DESC";
 
 export const UPDATE_META = `
 UPDATE items SET title = ?, author = ?, description = ?, thumbnail = ?, status = ? WHERE id = ?
 `;
 
-/** UPDATE_META に渡す値。無い値は空文字で持つ（検索の連結が NULL にならないように）。 */
+/** Values for UPDATE_META. Missing values are empty strings (so the search concatenation never becomes NULL). */
 export function metaParams(id: string, meta: MetaResult): [string, string, string, string, string, string] {
   return [meta.title ?? '', meta.author ?? '', meta.description ?? '', meta.thumbnail ?? '', meta.status, id];
 }
@@ -71,14 +74,14 @@ export type NewItem = {
   id: string;
   url: string;
   text: string;
-  /** Unix ミリ秒 */
+  /** Unix milliseconds */
   savedAt: number;
 };
 
-/** UPSERT_ITEM に渡す値。正規化 URL・プラットフォーム・ドメインは URL から決める。 */
+/** Values for UPSERT_ITEM. The normalized URL, platform and domain come from the URL. */
 export function upsertParams(item: NewItem): [string, string, string, string, string, string, number] {
   const parsed = parseUrl(item.url);
-  if (!parsed) throw new Error(`URL として読めません: ${item.url}`);
+  if (!parsed) throw new Error(`Not a readable URL: ${item.url}`);
   return [
     item.id,
     item.url,
@@ -90,7 +93,7 @@ export function upsertParams(item: NewItem): [string, string, string, string, st
   ];
 }
 
-const COLUMNS = 'id, url, text, title, author, thumbnail, status, saved_at AS savedAt';
+const COLUMNS = 'id, url, text, platform, domain, title, author, thumbnail, status, saved_at AS savedAt';
 
 export const SELECT_ITEMS = `SELECT ${COLUMNS} FROM items ORDER BY saved_at DESC`;
 
@@ -99,11 +102,12 @@ const SEARCH_TEXT =
 const TRIGRAM_MIN_LENGTH = 3;
 
 /**
- * 検索語（空白で区切った複数の語）をすべて含む項目を新しい順に返す SQL と引数。
- * 3文字以上の語は FTS5 の trigram、2文字以下の語は LIKE。語は構文として解釈させない。
+ * SQL and parameters returning, newest first, the items containing every term (terms are
+ * separated by whitespace). Terms of 3+ characters use FTS5 trigram, 2 or fewer use LIKE.
+ * Terms are never interpreted as syntax.
  */
 export function buildSearch(query: string): { sql: string; params: string[] } {
-  const terms = query.split(/[\s　]+/).filter(Boolean);
+  const terms = query.split(/\s+/).filter(Boolean);
   if (terms.length === 0) return { sql: SELECT_ITEMS, params: [] };
   const conditions: string[] = [];
   const params: string[] = [];

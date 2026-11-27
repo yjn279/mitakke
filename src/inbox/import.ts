@@ -10,13 +10,13 @@ const APP_GROUP = 'group.com.yjn279.mitakke';
 
 export type ImportReport = {
   imported: number;
-  /** 取り込めなかったファイルと理由。ファイルは消さずに残す。 */
+  /** Files that could not be imported, with the reason. The files are kept. */
   failures: string[];
 };
 
 let running: Promise<ImportReport> | null = null;
 
-/** 共有拡張が App Group の inbox に置いた項目を DB に登録する。同時に二重では走らない。 */
+/** Registers the items the share extension put in the App Group inbox. Never runs twice at once. */
 export function importInbox(db: SQLiteDatabase): Promise<ImportReport> {
   running ??= run(db).finally(() => {
     running = null;
@@ -25,7 +25,7 @@ export function importInbox(db: SQLiteDatabase): Promise<ImportReport> {
 }
 
 async function run(db: SQLiteDatabase): Promise<ImportReport> {
-  // Expo Go には App Group が無い。取り込みそのものを止める。
+  // Expo Go has no App Group, so the import itself is disabled.
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
     return { imported: 0, failures: [] };
   }
@@ -41,7 +41,8 @@ async function run(db: SQLiteDatabase): Promise<ImportReport> {
       try {
         const parsed = parseInboxEntry(await file.text());
         if (!parsed.ok) {
-          report.failures.push(`${file.name}: ${parsed.error}`);
+          const reason = strings.inboxError[parsed.error];
+          report.failures.push(`${file.name}: ${reason}${parsed.detail ? ` (${parsed.detail})` : ''}`);
           continue;
         }
         const { id, url, text, savedAt } = parsed.entry;
