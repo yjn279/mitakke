@@ -6,6 +6,12 @@ export type Item = {
   id: string;
   url: string;
   text: string;
+  /** 取得できなかった値は空文字 */
+  title: string;
+  author: string;
+  /** サムネイルの保存名（`thumbnails/` 内）。無ければ空文字 */
+  thumbnail: string;
+  status: 'pending' | 'ok' | 'failed';
   /** Unix ミリ秒 */
   savedAt: number;
 };

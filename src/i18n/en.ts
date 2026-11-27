@@ -8,6 +8,7 @@ export const en: typeof ja = {
   searchPlaceholder: 'Search, or paste a URL',
   save: 'Save',
   noMatches: 'No matches',
+  fetchFailed: "Couldn't load details",
   appGroupUnavailable: "Can't access shared storage",
   importFailed: (reason) => `Couldn't import shared items (${reason})`,
   openFailed: (reason) => `Couldn't open (${reason})`,

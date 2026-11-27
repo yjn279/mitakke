@@ -1,6 +1,16 @@
 import { DatabaseSync } from 'node:sqlite';
 
-import { buildSearch, SCHEMA, SELECT_ITEMS, UPSERT_ITEM, upsertParams } from './sql';
+import {
+  buildSearch,
+  metaParams,
+  SCHEMA,
+  SELECT_ITEMS,
+  SELECT_PENDING,
+  UPDATE_META,
+  UPSERT_ITEM,
+  upsertParams,
+} from './sql';
+import type { MetaResult } from '../meta/resolve';
 
 function openDb() {
   const db = new DatabaseSync(':memory:');
@@ -145,5 +155,94 @@ describe('検索', () => {
       'https://example.com/cat',
       'https://example.com/recipe',
     ]);
+  });
+});
+
+function applyMeta(db: Db, id: string, meta: Partial<MetaResult>) {
+  const full: MetaResult = {
+    title: null,
+    author: null,
+    description: null,
+    thumbnail: null,
+    status: 'ok',
+    error: null,
+    ...meta,
+  };
+  db.prepare(UPDATE_META).run(...metaParams(id, full));
+}
+
+function statusOf(db: Db, id: string): string {
+  return db.prepare('SELECT status FROM items WHERE id = ?').get(id)?.status as string;
+}
+
+describe('メタデータ', () => {
+  it('登録直後は取得待ちで、取得待ちの一覧に出る', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    expect(db.prepare(SELECT_PENDING).all()).toEqual([{ id: 'a', url: 'https://example.com/a' }]);
+    expect(db.prepare(SELECT_ITEMS).get()).toMatchObject({ status: 'pending', title: '', author: '', thumbnail: '' });
+  });
+
+  it('取得結果を書くと取得待ちから外れ、値と状態が読める', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    applyMeta(db, 'a', { title: 'タイトル', author: '@jack', thumbnail: 'a.jpg' });
+    expect(db.prepare(SELECT_PENDING).all()).toEqual([]);
+    expect(db.prepare(SELECT_ITEMS).get()).toMatchObject({
+      title: 'タイトル',
+      author: '@jack',
+      thumbnail: 'a.jpg',
+      status: 'ok',
+    });
+  });
+
+  it('タイトル・発信者・説明文・ドメイン・プラットフォーム名で検索に当たる（3文字以上と2文字以下）', () => {
+    const db = openDb();
+    save(db, 'https://www.youtube.com/watch?v=abc', '', 1000, 'yt');
+    save(db, 'https://example.com/other', '', 2000, 'other');
+    applyMeta(db, 'yt', { title: '動物園の象', author: 'jawed', description: 'First video on YouTube' });
+    applyMeta(db, 'other', {});
+    const find = (q: string) => search(db, q);
+    const yt = ['https://www.youtube.com/watch?v=abc'];
+    expect(find('動物園')).toEqual(yt);
+    expect(find('象')).toEqual(yt);
+    expect(find('jawed')).toEqual(yt);
+    expect(find('jw')).toEqual([]);
+    expect(find('ja')).toEqual(yt);
+    expect(find('First video')).toEqual(yt);
+    expect(find('youtube.com')).toEqual(yt);
+    expect(find('YouTube')).toEqual(yt);
+    expect(find('動物園 jawed')).toEqual(yt);
+    expect(find('動物園 nothing')).toEqual([]);
+  });
+
+  it('取得結果の書き込みで検索の索引が更新され、古い値では当たらなくなる', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    applyMeta(db, 'a', { title: 'before title' });
+    applyMeta(db, 'a', { title: 'after title' });
+    expect(search(db, 'before')).toEqual([]);
+    expect(search(db, 'after')).toEqual(['https://example.com/a']);
+  });
+
+  it('failed の項目は再保存で取得待ちに戻り、ok は戻らない', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    save(db, 'https://example.com/b', '', 1000, 'b');
+    applyMeta(db, 'a', { status: 'failed', author: '@kept' });
+    applyMeta(db, 'b', { title: 'B' });
+    save(db, 'https://example.com/a?utm_source=x', '', 2000, 'a2');
+    save(db, 'https://example.com/b', '', 2000, 'b2');
+    expect(statusOf(db, 'a')).toBe('pending');
+    expect(statusOf(db, 'b')).toBe('ok');
+    expect(db.prepare('SELECT author FROM items WHERE id = ?').get('a')).toEqual({ author: '@kept' });
+    expect(db.prepare(SELECT_PENDING).all()).toHaveLength(1);
+  });
+
+  it('取得待ちの再保存は取得待ちのまま', () => {
+    const db = openDb();
+    save(db, 'https://example.com/a', '', 1000, 'a');
+    save(db, 'https://example.com/a', '', 2000, 'a2');
+    expect(statusOf(db, 'a')).toBe('pending');
   });
 });

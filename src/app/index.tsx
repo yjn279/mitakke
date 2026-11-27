@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -5,6 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { getDb, saveItem, searchItems, type Item } from '../db';
 import { lang, strings } from '../i18n';
 import { importInbox } from '../inbox/import';
+import { fetchPending } from '../meta/run';
+import { thumbnailUri } from '../meta/thumbnails';
 import { formatSavedDate } from '../lib/date';
 import { urlFromInput } from '../lib/url';
 import { newId } from '../lib/uuid';
@@ -73,6 +76,17 @@ export default function HomeScreen() {
     };
   }, [version, searchTerm]);
 
+  // 取得待ちの項目を取得する。1件終わるごとに一覧を読み直す。
+  useEffect(() => {
+    (async () => {
+      try {
+        await fetchPending(await getDb(), () => setVersion((n) => n + 1));
+      } catch (e) {
+        setErrors([describe(e)]);
+      }
+    })();
+  }, [version]);
+
   const save = async () => {
     if (!urlToSave) return;
     try {
@@ -134,17 +148,30 @@ export default function HomeScreen() {
           <Pressable
             onPress={() => open(item.url)}
             style={[styles.row, { borderBottomColor: palette.separator }]}>
-            <Text numberOfLines={2} style={[styles.url, { color: palette.text }]}>
-              {item.url}
-            </Text>
-            {item.text !== '' && (
-              <Text numberOfLines={2} style={[styles.meta, { color: palette.textSecondary }]}>
-                {item.text}
-              </Text>
+            {item.thumbnail !== '' && (
+              <Image source={{ uri: thumbnailUri(item.thumbnail) }} style={styles.thumbnail} contentFit="cover" />
             )}
-            <Text style={[styles.meta, { color: palette.textSecondary }]}>
-              {formatSavedDate(item.savedAt, now, lang)}
-            </Text>
+            <View style={styles.rowBody}>
+              <Text numberOfLines={2} style={[styles.url, { color: palette.text }]}>
+                {item.title || item.url}
+              </Text>
+              {item.author !== '' && (
+                <Text numberOfLines={1} style={[styles.meta, { color: palette.textSecondary }]}>
+                  {item.author}
+                </Text>
+              )}
+              {item.text !== '' && (
+                <Text numberOfLines={2} style={[styles.meta, { color: palette.textSecondary }]}>
+                  {item.text}
+                </Text>
+              )}
+              {item.status === 'failed' && (
+                <Text style={[styles.meta, { color: palette.error }]}>{strings.fetchFailed}</Text>
+              )}
+              <Text style={[styles.meta, { color: palette.textSecondary }]}>
+                {formatSavedDate(item.savedAt, now, lang)}
+              </Text>
+            </View>
           </Pressable>
         )}
       />
@@ -177,11 +204,14 @@ const styles = StyleSheet.create({
   empty: { fontSize: fontSize.body, padding: spacing.large, textAlign: 'center' },
   error: { fontSize: fontSize.small, padding: spacing.large },
   row: {
+    flexDirection: 'row',
+    gap: spacing.large,
     paddingHorizontal: spacing.large,
     paddingVertical: spacing.large,
-    gap: spacing.small,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  rowBody: { flex: 1, gap: spacing.small },
+  thumbnail: { width: 64, height: 64, borderRadius: radius / 2 },
   url: { fontSize: fontSize.body },
   meta: { fontSize: fontSize.small },
 });
