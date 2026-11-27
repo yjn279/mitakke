@@ -1,0 +1,11 @@
+import locale from '../../locales/en.json';
+import type { ja } from './ja';
+
+const name = locale.CFBundleDisplayName;
+
+export const en: typeof ja = {
+  name,
+  appGroupUnavailable: "Can't access shared storage",
+  importFailed: (reason) => `Couldn't import shared items (${reason})`,
+  openFailed: (reason) => `Couldn't open (${reason})`,
+};

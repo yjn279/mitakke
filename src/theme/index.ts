@@ -1,0 +1,30 @@
+import { useColorScheme } from 'react-native';
+
+const palettes = {
+  light: {
+    background: '#FFFFFF',
+    surface: '#F4F4F6',
+    text: '#111114',
+    textSecondary: '#6B6B76',
+    separator: '#E4E4E8',
+    error: '#C62828',
+  },
+  dark: {
+    background: '#000000',
+    surface: '#161618',
+    text: '#F5F5F7',
+    textSecondary: '#9A9AA5',
+    separator: '#2A2A2E',
+    error: '#FF6B6B',
+  },
+};
+
+export type Palette = typeof palettes.light;
+
+export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24 };
+
+export const fontSize = { small: 13, body: 16 };
+
+export function usePalette(): Palette {
+  return useColorScheme() === 'dark' ? palettes.dark : palettes.light;
+}
