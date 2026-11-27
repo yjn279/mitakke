@@ -9,6 +9,8 @@ export const ja = {
   save: '保存',
   delete: '削除',
   noMatches: '見つかりませんでした',
+  viewList: '一覧',
+  viewConnections: 'つながり',
   fetchFailed: '情報を取得できませんでした',
   emptyShare: `どのアプリでも、共有ボタンから${name}を選ぶと、ここに残ります。`,
   emptyPaste: '上の欄に URL を貼り付けて追加することもできます。',

@@ -1,5 +1,7 @@
 import { useColorScheme } from 'react-native';
 
+import type { Platform } from '../lib/url';
+
 const palettes = {
   light: {
     background: '#FFFFFF',
@@ -12,6 +14,14 @@ const palettes = {
     error: '#C62828',
     destructive: '#E5484D',
     onDestructive: '#FFFFFF',
+    graphEdge: '#C8C9D2',
+    graphNode: {
+      youtube: '#C4585C',
+      x: '#5B6F8F',
+      tiktok: '#2F9A9A',
+      instagram: '#A064AD',
+      web: '#6F9B68',
+    } satisfies Record<Platform, string>,
   },
   dark: {
     background: '#000000',
@@ -24,10 +34,21 @@ const palettes = {
     error: '#FF6B6B',
     destructive: '#E5484D',
     onDestructive: '#FFFFFF',
+    graphEdge: '#3C3C46',
+    graphNode: {
+      youtube: '#E0787B',
+      x: '#8FA6C8',
+      tiktok: '#54C0BE',
+      instagram: '#C792D3',
+      web: '#8FBF86',
+    } satisfies Record<Platform, string>,
   },
 };
 
 export type Palette = typeof palettes.light;
+
+/** Edge length of an icon button (the minimum touch target) */
+export const iconButtonSize = 44;
 
 export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24, xxlarge: 48 };
 

@@ -11,6 +11,8 @@ export const en: typeof ja = {
   save: 'Save',
   delete: 'Delete',
   noMatches: 'No matches',
+  viewList: 'List',
+  viewConnections: 'Connections',
   fetchFailed: "Couldn't load details",
   emptyShare: `In any app, tap Share and choose ${name} to keep it here.`,
   emptyPaste: 'You can also paste a URL above to add it.',

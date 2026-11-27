@@ -1,8 +1,10 @@
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EmptyState, NoMatches } from '../components/EmptyState';
+import { GraphView } from '../components/GraphView';
 import { ItemRow } from '../components/ItemRow';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { strings } from '../i18n';
@@ -10,7 +12,7 @@ import { importInbox } from '../inbox/import';
 import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { newId } from '../lib/uuid';
-import { fontSize, radius, spacing, usePalette } from '../theme';
+import { fontSize, iconButtonSize, radius, spacing, usePalette } from '../theme';
 
 function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -19,6 +21,9 @@ function describe(e: unknown): string {
 export default function HomeScreen() {
   const palette = usePalette();
   const [items, setItems] = useState<Item[]>([]);
+  // Every saved item, regardless of the search term. The graph is built from these so that typing never relays it out.
+  const [allItems, setAllItems] = useState<Item[]>([]);
+  const [view, setView] = useState<'list' | 'graph'>('list');
   const [errors, setErrors] = useState<string[]>([]);
 
   const [now, setNow] = useState(() => Date.now());
@@ -64,8 +69,11 @@ export default function HomeScreen() {
     let cancelled = false;
     (async () => {
       try {
-        const loaded = await searchItems(await getDb(), searchTerm);
+        const db = await getDb();
+        const everything = await searchItems(db, '');
+        const loaded = searchTerm.trim() === '' ? everything : await searchItems(db, searchTerm);
         if (cancelled) return;
+        setAllItems(everything);
         setItems(loaded);
         setLoaded(true);
         setNow(Date.now());
@@ -142,12 +150,30 @@ export default function HomeScreen() {
             <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
           </Pressable>
         )}
+        <Pressable
+          onPress={() => setView(view === 'list' ? 'graph' : 'list')}
+          accessibilityRole="button"
+          accessibilityLabel={view === 'list' ? strings.viewConnections : strings.viewList}
+          style={styles.iconButton}>
+          <SymbolView
+            name={view === 'list' ? 'point.3.connected.trianglepath.dotted' : 'list.bullet'}
+            size={22}
+            tintColor={palette.textSecondary}
+          />
+        </Pressable>
       </View>
       {errors.map((message) => (
         <Text key={message} style={[styles.error, { color: palette.error }]}>
           {message}
         </Text>
       ))}
+      {view === 'graph' ? (
+        loaded && allItems.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <GraphView items={allItems} />
+        )
+      ) : (
       <FlatList
         data={items}
         extraData={openId}
@@ -168,6 +194,7 @@ export default function HomeScreen() {
           />
         )}
       />
+      )}
     </SafeAreaView>
   );
 }
@@ -193,6 +220,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.large,
     paddingVertical: spacing.medium + spacing.small,
   },
+  iconButton: { width: iconButtonSize, height: iconButtonSize, alignItems: 'center', justifyContent: 'center' },
   saveLabel: { fontSize: fontSize.body, fontWeight: '600' },
   emptyList: { flexGrow: 1 },
   error: { fontSize: fontSize.small, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
