@@ -27,6 +27,10 @@
         ]
       },
       "infoPlist": {},
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyCollectedDataTypes": []
+      },
       "icon": {
         "light": "./assets/icon/icon-light.png",
         "dark": "./assets/icon/icon-dark.png",

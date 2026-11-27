@@ -82,6 +82,14 @@ DB のスキーマは `src/db/sql.ts` の1か所にあり、変えたときは�
 
 ホーム最上段の情報ボタン（一覧とつながりの両方から届く）でシートを開く。共有シートへの追加方法の3手順、プライバシーポリシーとサポートへのリンク（端末の言語が日本語なら日本語版、それ以外は英語版。URL は `src/lib/links.ts`、公開ページは `docs/`）、バージョン（`app.json` の `version`）を載せる。シートは `src/components/AboutSheet.tsx`。
 
+## 公開ページとストア情報
+
+公開ページは GitHub Pages で `docs/` から配信する素の HTML（`docs/.nojekyll`）。日本語は `docs/privacy/`・`docs/support/`、英語は `docs/en/privacy/`・`docs/en/support/`（アプリの情報シートが開く URL と同じ、`src/lib/links.ts`）。プライバシーポリシーの記載はアプリの動作（端末内だけに保存、ページ提供元への直接の取得だけが外への通信）に合わせる。動作を変えたら一緒に直す。
+
+ストアの掲載情報は `store.config.json`（EAS Metadata。`eas metadata:lint` で検証）。審査用の連絡先は公開リポジトリに置かない。
+
+プライバシーマニフェストは、本体を `app.json` の `ios.privacyManifests`（追跡なし・収集なし）から prebuild が作り、ライブラリが使う API の申告は pod install のときの集約が足す。共有拡張は理由の申告が必要な API を使わないので、独自のマニフェストを持たない。
+
 ## ディレクトリ構成
 
 ```
@@ -95,7 +103,9 @@ src/lib/        純粋な関数（URL の判定と正規化、日付、ID、公�
 src/meta/       メタデータの抽出・取得の流れ・サムネイルの保存
 src/theme/      色・余白・文字サイズ
 targets/share/  共有拡張（Swift）
+docs/           公開ページ（プライバシーポリシー・サポート、日英）
 locales/        表示名
+store.config.json  ストアの掲載情報（EAS Metadata）
 plugins/        config plugin
 ```
 
