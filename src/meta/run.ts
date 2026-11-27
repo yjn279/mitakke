@@ -12,13 +12,12 @@ const limit = createLimiter(MAX_CONCURRENT_FETCHES);
 /** Items already queued. Keeps the same item from running twice, for example on returning to the foreground. */
 const inProgress = new Set<string>();
 
-function ioFor(id: string, signal: AbortSignal): MetaIo {
+export function ioFor(id: string, signal: AbortSignal): MetaIo {
   return {
     async get(url: string, kind: BodyKind) {
       const response = await fetch(url, { signal });
       if (response.status < 200 || response.status >= 300) {
-        // The body of an error response is never read. Failing to close it changes nothing.
-        await response.body?.cancel().catch(() => undefined);
+        // The body of an error response is never read.
         return { status: response.status, text: '', url: response.url || url };
       }
       return { status: response.status, text: await readBody(response, kind), url: response.url || url };
