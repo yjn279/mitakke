@@ -12,7 +12,7 @@ import {
   type SkPoint,
 } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector,
   usePanGesture,
@@ -21,6 +21,7 @@ import {
   useTapGesture,
 } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useDerivedValue,
   useSharedValue,
@@ -65,11 +66,14 @@ type Hub = Extract<Graph['nodes'][number], { kind: 'hub' }>;
 type Label = LabelCandidate & { paragraph: SkParagraph; x: number; y: number; offset: number };
 type DotGroup = { key: string; color: string; diameter: number; opacity: number; points: SkPoint[] };
 
+const dismissKeyboard = () => Keyboard.dismiss();
+
 const hubDiameter = (hub: Hub) => (hub.hubKind === 'platform' ? PLATFORM_HUB_DIAMETER : HUB_DIAMETER);
 
 /** Dots that keep their size on screen: the stroke width is divided by the live zoom. */
 function Dots({ group, scale }: { group: DotGroup; scale: SharedValue<number> }) {
-  const strokeWidth = useDerivedValue(() => group.diameter / scale.get());
+  const { diameter } = group;
+  const strokeWidth = useDerivedValue(() => diameter / scale.get());
   return (
     <Points
       points={group.points}
@@ -100,9 +104,10 @@ function LabelView({
   x: SharedValue<number>;
   y: SharedValue<number>;
 }) {
+  const { x: at, y: below, offset } = label;
   const transform = useDerivedValue(() => [
-    { translateX: label.x * scale.get() + x.get() - LABEL_MAX_WIDTH / 2 },
-    { translateY: label.y * scale.get() + y.get() + label.offset },
+    { translateX: at * scale.get() + x.get() - LABEL_MAX_WIDTH / 2 },
+    { translateY: below * scale.get() + y.get() + offset },
   ]);
   return (
     <Group transform={transform}>
@@ -201,6 +206,12 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
 
   const pan = usePanGesture({
     maxPointers: 1,
+    onBegin: () => {
+      // A finger on the screen stops the view that is still gliding
+      cancelAnimation(tx);
+      cancelAnimation(ty);
+      scheduleOnRN(dismissKeyboard);
+    },
     onActivate: () => {
       panStartX.set(tx.get());
       panStartY.set(ty.get());
@@ -249,6 +260,7 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
 
   const tap = useTapGesture({
     onDeactivate: (event) => {
+      if (event.canceled) return;
       scheduleOnRN(onTap, event.x, event.y, scale.get(), tx.get(), ty.get());
     },
   });
