@@ -37,4 +37,13 @@ describe('strings', () => {
   it('locales in app.json point to the ja and en files in locales/', () => {
     expect(app.expo.locales).toEqual({ ja: './locales/ja.json', en: './locales/en.json' });
   });
+
+  it('the onboarding has three pages, a hint and a button, and names the app from its display name', () => {
+    expect(jaStrings.onboarding.pages).toHaveLength(3);
+    expect(enStrings.onboarding.pages).toHaveLength(3);
+    expect(jaStrings.onboarding.pages[0]).toBe(`\u6c17\u306b\u306a\u3063\u305f\u3089\u3001\u5171\u6709\u30dc\u30bf\u30f3\u304b\u3089${ja.CFBundleDisplayName}\u3078\u3002`);
+    expect(enStrings.onboarding.pages[0]).toBe(`Saw something? Tap Share, then ${en.CFBundleDisplayName}.`);
+    expect(jaStrings.onboarding.start).toBe('\u306f\u3058\u3081\u308b');
+    expect(enStrings.onboarding.start).toBe('Get Started');
+  });
 });

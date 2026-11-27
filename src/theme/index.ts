@@ -54,7 +54,7 @@ export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24, xxlarge: 48
 
 export const radius = 12;
 
-export const fontSize = { small: 13, body: 16 };
+export const fontSize = { small: 13, body: 16, title: 26 };
 
 /** Thumbnail edge of a list row */
 export const thumbnailSize = 72;

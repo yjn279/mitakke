@@ -16,6 +16,15 @@ export const en: typeof ja = {
   fetchFailed: "Couldn't load details",
   emptyShare: `In any app, tap Share and choose ${name} to keep it here.`,
   emptyPaste: 'You can also paste a URL above to add it.',
+  onboarding: {
+    pages: [
+      `Saw something? Tap Share, then ${name}.`,
+      'Search everything you saved, from every app, in one place.',
+      'Tap any item to go back to the original.',
+    ],
+    shareHint: "Don't see it? Tap More at the end of the row of apps.",
+    start: 'Get Started',
+  },
   appGroupUnavailable: "Can't access shared storage",
   importFailed: (reason) => `Couldn't import shared items (${reason})`,
   openFailed: (reason) => `Couldn't open (${reason})`,

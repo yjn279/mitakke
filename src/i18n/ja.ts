@@ -14,6 +14,15 @@ export const ja = {
   fetchFailed: '情報を取得できませんでした',
   emptyShare: `どのアプリでも、共有ボタンから${name}を選ぶと、ここに残ります。`,
   emptyPaste: '上の欄に URL を貼り付けて追加することもできます。',
+  onboarding: {
+    pages: [
+      `気になったら、共有ボタンから${name}へ。`,
+      'どのアプリで見たものも、ここでまとめて探せる。',
+      'タップすれば、元の投稿にもどれる。',
+    ],
+    shareHint: '見当たらないときは、共有シートのアプリの列の最後にある「その他」から追加できます。',
+    start: 'はじめる',
+  },
   appGroupUnavailable: '共有の保存場所にアクセスできません',
   importFailed: (reason: string) => `共有された項目を取り込めませんでした（${reason}）`,
   openFailed: (reason: string) => `開けませんでした（${reason}）`,

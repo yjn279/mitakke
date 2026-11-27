@@ -74,11 +74,15 @@ DB のスキーマは `src/db/sql.ts` の1か所にあり、変えたときは�
 
 表示名の正は `locales/ja.json`（ミタッケ）と `locales/en.json`（Mitakke）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。
 
+## オンボーディング
+
+初めて開いたときだけ、3画面（各1文。1画面目には共有シートに見当たらないときの補足）を横にめくって読む。最後の画面の「はじめる」を押すと完了を `expo-sqlite/kv-store` の `onboarded` に記録してホームへ進む。次の起動からは出ない。表示の切り替えは `src/app/_layout.tsx`、画面は `src/components/Onboarding.tsx`。データを消す（アプリを入れ直す）と再び出る。
+
 ## ディレクトリ構成
 
 ```
-src/app/        ルート（ホーム）
-src/components/ 一覧の行（スワイプ削除）・プラットフォームのアイコン・空の状態・つながりの描画と操作・項目のカード
+src/app/        ルート（ホーム。初回だけオンボーディングを先に出す）
+src/components/ 一覧の行（スワイプ削除）・プラットフォームのアイコン・空の状態・オンボーディング・つながりの描画と操作・項目のカード
 src/graph/      つながりの組み立て・配置・画面合わせ・ズームと移動の範囲・当たり判定・強調する集合・ラベルの選択（純粋な関数）
 src/db/         SQLite のスキーマ・登録・検索・削除
 src/inbox/      inbox の検証と取り込み
