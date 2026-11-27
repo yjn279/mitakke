@@ -26,12 +26,29 @@
           "group.com.yjn279.mitakke"
         ]
       },
-      "infoPlist": {}
+      "infoPlist": {},
+      "icon": {
+        "light": "./assets/icon/icon-light.png",
+        "dark": "./assets/icon/icon-dark.png",
+        "tinted": "./assets/icon/icon-tinted.png"
+      }
     },
     "plugins": [
       "expo-router",
       "expo-sqlite",
       "expo-localization",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon/splash-light.png",
+          "imageWidth": 200,
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "image": "./assets/icon/splash-dark.png",
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
       "@bacons/apple-targets",
       "./plugins/with-extension-display-names"
     ],
