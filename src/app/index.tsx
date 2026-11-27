@@ -41,6 +41,11 @@ export default function HomeScreen() {
   // A URL is something to save; anything else is a search term.
   const urlToSave = urlFromInput(input);
   const searchTerm = urlToSave ? '' : input;
+  // The items that match the search term, for the graph to emphasise
+  const matched = useMemo(
+    () => (searchTerm.trim() === '' ? null : new Set(items.map((item) => item.id))),
+    [items, searchTerm],
+  );
 
   // Import again every time the app returns to the foreground.
   useEffect(() => {
@@ -176,7 +181,7 @@ export default function HomeScreen() {
         loaded && allItems.length === 0 ? (
           <EmptyState />
         ) : (
-          <GraphView laid={laid} />
+          <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
         )
       ) : (
         <FlatList

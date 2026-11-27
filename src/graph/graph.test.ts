@@ -221,6 +221,10 @@ describe('chooseLabels', () => {
     expect(chooseLabels([label('out', 370, 1), label('left', -10, 1), label('hub', 370, 1, true)], 390)).toEqual(new Set(['hub']));
   });
 
+  it('does not check the screen edge when no width is given', () => {
+    expect(chooseLabels([label('out', 370, 1), label('left', -10, 1)], null)).toEqual(new Set(['out', 'left']));
+  });
+
   it('shows labels that do not overlap', () => {
     expect(chooseLabels([label('a', 0, 1), label('b', 100, 1)], 390)).toEqual(new Set(['a', 'b']));
   });

@@ -59,6 +59,9 @@ export const fontSize = { small: 13, body: 16 };
 /** Thumbnail edge of a list row */
 export const thumbnailSize = 72;
 
+/** Thumbnail edge of the card shown over the graph */
+export const cardThumbnailSize = 56;
+
 export function usePalette(): Palette {
   return useColorScheme() === 'dark' ? palettes.dark : palettes.light;
 }

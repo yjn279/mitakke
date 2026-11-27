@@ -1,65 +1,303 @@
-import { Canvas, Circle, Group, Paragraph, Path, Skia, TextAlign, type SkParagraph } from '@shopify/react-native-skia';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  Canvas,
+  Group,
+  Paragraph,
+  Path,
+  Points,
+  Skia,
+  TextAlign,
+  vec,
+  type SkParagraph,
+  type SkPath,
+  type SkPoint,
+} from '@shopify/react-native-skia';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import {
+  GestureDetector,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+  useTapGesture,
+} from 'react-native-gesture-handler';
+import Animated, {
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+  withDecay,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
+import type { Item } from '../db';
 import type { Graph } from '../graph/build';
-import { fitToScreen, type Size } from '../graph/fit';
+import { boundsOf, clamp, clampScale, fitToScreen, translateRange, type Bounds, type Fit, type Size } from '../graph/fit';
 import { chooseLabels, type LabelCandidate } from '../graph/labels';
+import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { strings } from '../i18n';
 import { usePalette } from '../theme';
+import { ItemCard } from './ItemCard';
 import type { Laid } from './useGraphLayout';
 
-/** Free space kept around the graph, in points */
+/** Free space kept around the graph at first, in points */
 const MARGIN = 40;
-/** Sizes in points on screen. They are divided by the scale so that they stay the same as the graph is fitted. */
-const ITEM_RADIUS = 3.2;
-const PLATFORM_HUB_RADIUS = 8;
-const HUB_RADIUS = 5.5;
+/** Sizes in points on screen, whatever the zoom */
+const ITEM_DIAMETER = 6.4;
+const PLATFORM_HUB_DIAMETER = 16;
+const HUB_DIAMETER = 11;
 const HALO_FACTOR = 2.6;
 const HALO_OPACITY = 0.14;
 const EDGE_WIDTH = 0.8;
+/** How much beyond a dot a touch still counts, in points */
+const TOUCH_SLOP = 14;
+/** Opacity of what is not emphasised */
+const DIMMED = 0.14;
 const LABEL_FONT_SIZE = 12;
 const LABEL_MAX_WIDTH = 150;
 const LABEL_GAP = 4;
 const FADE_MS = 700;
+const DECELERATION = 0.996;
 
-type Label = LabelCandidate & { paragraph: SkParagraph; x: number; y: number };
+const NO_BOUNDS: Bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
-function hubRadius(node: Graph['nodes'][number]): number {
-  return node.kind === 'hub' && node.hubKind === 'platform' ? PLATFORM_HUB_RADIUS : HUB_RADIUS;
+type Hub = Extract<Graph['nodes'][number], { kind: 'hub' }>;
+type Label = LabelCandidate & { paragraph: SkParagraph; x: number; y: number; offset: number };
+type DotGroup = { key: string; color: string; diameter: number; opacity: number; points: SkPoint[] };
+
+const hubDiameter = (hub: Hub) => (hub.hubKind === 'platform' ? PLATFORM_HUB_DIAMETER : HUB_DIAMETER);
+
+/** Dots that keep their size on screen: the stroke width is divided by the live zoom. */
+function Dots({ group, scale }: { group: DotGroup; scale: SharedValue<number> }) {
+  const strokeWidth = useDerivedValue(() => group.diameter / scale.get());
+  return (
+    <Points
+      points={group.points}
+      mode="points"
+      style="stroke"
+      strokeCap="round"
+      strokeWidth={strokeWidth}
+      color={group.color}
+      opacity={group.opacity}
+    />
+  );
 }
 
-/** The connection graph: items as small dots, hubs as larger ones with a label. Shows `laid` once it is ready. */
-export function GraphView({ laid }: { laid: Laid | null }) {
+function Edges({ path, color, opacity, scale }: { path: SkPath; color: string; opacity: number; scale: SharedValue<number> }) {
+  const strokeWidth = useDerivedValue(() => EDGE_WIDTH / scale.get());
+  return <Path path={path} style="stroke" strokeWidth={strokeWidth} color={color} opacity={opacity} />;
+}
+
+/** A label under its hub. It follows the live view, so it moves with the dots during a gesture. */
+function LabelView({
+  label,
+  scale,
+  x,
+  y,
+}: {
+  label: Label;
+  scale: SharedValue<number>;
+  x: SharedValue<number>;
+  y: SharedValue<number>;
+}) {
+  const transform = useDerivedValue(() => [
+    { translateX: label.x * scale.get() + x.get() - LABEL_MAX_WIDTH / 2 },
+    { translateY: label.y * scale.get() + y.get() + label.offset },
+  ]);
+  return (
+    <Group transform={transform}>
+      <Paragraph paragraph={label.paragraph} x={0} y={0} width={LABEL_MAX_WIDTH} />
+    </Group>
+  );
+}
+
+type Props = {
+  laid: Laid | null;
+  /** Every saved item, to show the card of the one picked */
+  items: Item[];
+  /** Ids of the items that match the search term, or null when not searching */
+  matched: ReadonlySet<string> | null;
+  /** The search term. Picking is cleared when it changes. */
+  query: string;
+  onOpen: (url: string) => void;
+};
+
+/**
+ * The connection graph. Drag to pan, pinch to zoom. Tap an item for its card, a hub to emphasise what it connects,
+ * empty space to clear. A search term emphasises the matches. Nothing here changes the layout.
+ */
+export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   const palette = usePalette();
   const [size, setSize] = useState<Size | null>(null);
+  // What was picked belongs to the search term it was picked under: typing a new term clears it.
+  const [pickedState, setPickedState] = useState<{ id: string | null; query: string }>({ id: null, query });
+  const picked = pickedState.query === query ? pickedState.id : null;
   const fade = useSharedValue(0);
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.get() }));
 
-  // The first appearance fades in. Later updates change the picture in place.
-  const ready = laid !== null;
-  useEffect(() => {
-    if (ready) fade.set(withTiming(1, { duration: FADE_MS }));
-  }, [ready, fade]);
+  // The live view: a point is drawn at (x * scale + tx, y * scale + ty). The gestures change it on the UI thread.
+  const scale = useSharedValue(1);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  // The zoom the labels are chosen for: where the last pinch ended, or the overview of the current fit.
+  const [zoomState, setZoomState] = useState<{ fit: Fit | null; zoom: number }>({ fit: null, zoom: 1 });
 
   const fit = useMemo(() => (laid && size ? fitToScreen(laid.positions, size, MARGIN) : null), [laid, size]);
+  const bounds = useMemo(() => (laid && laid.positions.size > 0 ? boundsOf(laid.positions) : NO_BOUNDS), [laid]);
 
-  const edgePath = useMemo(() => {
-    const builder = Skia.PathBuilder.Make();
-    if (!laid) return builder.build();
-    for (const edge of laid.graph.edges) {
-      const from = laid.positions.get(laid.graph.nodes[edge.source].id)!;
-      const to = laid.positions.get(laid.graph.nodes[edge.target].id)!;
-      builder.moveTo(from.x, from.y).lineTo(to.x, to.y);
-    }
-    return builder.build();
+  const labelScale = fit && zoomState.fit === fit ? zoomState.zoom : (fit?.scale ?? 1);
+
+  // A new layout or screen size starts from the overview. The first appearance fades in.
+  useEffect(() => {
+    if (!fit) return;
+    scale.set(fit.scale);
+    tx.set(fit.x);
+    ty.set(fit.y);
+    fade.set(withTiming(1, { duration: FADE_MS }));
+  }, [fit, scale, tx, ty, fade]);
+
+  const nodeById = useMemo(() => new Map(laid?.graph.nodes.map((node) => [node.id, node])), [laid]);
+  const pickedNode = picked ? nodeById.get(picked) : undefined;
+
+  /** The ids to show strongly. Null when everything is shown equally. */
+  const emphasised = useMemo(() => {
+    if (!laid) return null;
+    if (pickedNode?.kind === 'hub') return emphasiseHub(laid.graph, pickedNode.id);
+    if (pickedNode) return emphasiseItems(laid.graph, new Set([pickedNode.id]));
+    if (matched) return emphasiseItems(laid.graph, new Set([...matched].map(itemNodeId)));
+    return null;
+  }, [laid, pickedNode, matched]);
+
+  const cardItem = useMemo(
+    () => (pickedNode?.kind === 'item' ? items.find((item) => item.id === pickedNode.itemId) : undefined),
+    [pickedNode, items],
+  );
+
+  // Where a touch lands
+  const targets = useMemo<Target[]>(() => {
+    if (!laid) return [];
+    return laid.graph.nodes.map((node) => {
+      const at = laid.positions.get(node.id)!;
+      return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER) / 2 };
+    });
   }, [laid]);
 
-  // Labels are drawn in screen space and chosen so that none overlap. Skia's Paragraph falls back to other
-  // system fonts per character, which keeps Japanese names readable.
-  const labels = useMemo(() => {
-    if (!laid || !fit || !size) return [];
+  const onTap = useCallback(
+    (x: number, y: number, viewScale: number, viewX: number, viewY: number) => {
+      setPickedState({ id: hitTest(targets, x, y, { scale: viewScale, x: viewX, y: viewY }, TOUCH_SLOP), query });
+    },
+    [targets, query],
+  );
+
+  const settleZoom = useCallback((zoom: number) => setZoomState({ fit, zoom }), [fit]);
+
+  // Gestures run on the UI thread. Pinch moves the view around the fingers; pan takes over with one finger.
+  const panStartX = useSharedValue(0);
+  const panStartY = useSharedValue(0);
+  const pinchStart = useSharedValue({ scale: 1, x: 0, y: 0, focalX: 0, focalY: 0 });
+  const pinching = useSharedValue(false);
+  const fitScale = fit?.scale ?? 1;
+  const viewSize = size ?? { width: 0, height: 0 };
+
+  const pan = usePanGesture({
+    maxPointers: 1,
+    onActivate: () => {
+      panStartX.set(tx.get());
+      panStartY.set(ty.get());
+    },
+    onUpdate: (event) => {
+      if (pinching.get()) {
+        // Keep the offset so that the finger left alone continues from where the view is
+        panStartX.set(tx.get() - event.translationX);
+        panStartY.set(ty.get() - event.translationY);
+        return;
+      }
+      const range = translateRange(scale.get(), bounds, viewSize);
+      tx.set(clamp(panStartX.get() + event.translationX, range.minX, range.maxX));
+      ty.set(clamp(panStartY.get() + event.translationY, range.minY, range.maxY));
+    },
+    onDeactivate: (event) => {
+      if (pinching.get()) return;
+      const range = translateRange(scale.get(), bounds, viewSize);
+      tx.set(withDecay({ velocity: event.velocityX, deceleration: DECELERATION, clamp: [range.minX, range.maxX] }));
+      ty.set(withDecay({ velocity: event.velocityY, deceleration: DECELERATION, clamp: [range.minY, range.maxY] }));
+    },
+  });
+
+  const pinch = usePinchGesture({
+    onActivate: (event) => {
+      pinching.set(true);
+      pinchStart.set({ scale: scale.get(), x: tx.get(), y: ty.get(), focalX: event.focalX, focalY: event.focalY });
+    },
+    onUpdate: (event) => {
+      const start = pinchStart.get();
+      const next = clampScale(start.scale * event.scale, fitScale);
+      const ratio = next / start.scale;
+      const range = translateRange(next, bounds, viewSize);
+      scale.set(next);
+      tx.set(clamp(event.focalX - (start.focalX - start.x) * ratio, range.minX, range.maxX));
+      ty.set(clamp(event.focalY - (start.focalY - start.y) * ratio, range.minY, range.maxY));
+    },
+    onDeactivate: () => {
+      pinching.set(false);
+      scheduleOnRN(settleZoom, scale.get());
+    },
+    onFinalize: () => {
+      pinching.set(false);
+    },
+  });
+
+  const tap = useTapGesture({
+    onDeactivate: (event) => {
+      scheduleOnRN(onTap, event.x, event.y, scale.get(), tx.get(), ty.get());
+    },
+  });
+
+  const gesture = useSimultaneousGestures(pan, pinch, tap);
+
+  const isDimmed = useCallback((id: string) => emphasised !== null && !emphasised.has(id), [emphasised]);
+
+  // Edges: strong ones between emphasised nodes, the rest faint. One path each.
+  const edgePaths = useMemo(() => {
+    const strong = Skia.PathBuilder.Make();
+    const faint = Skia.PathBuilder.Make();
+    if (!laid) return { strong: strong.build(), faint: faint.build() };
+    for (const edge of laid.graph.edges) {
+      const source = laid.graph.nodes[edge.source].id;
+      const target = laid.graph.nodes[edge.target].id;
+      const from = laid.positions.get(source)!;
+      const to = laid.positions.get(target)!;
+      const builder = isDimmed(source) || isDimmed(target) ? faint : strong;
+      builder.moveTo(from.x, from.y).lineTo(to.x, to.y);
+    }
+    return { strong: strong.build(), faint: faint.build() };
+  }, [laid, isDimmed]);
+
+  // Dots of one colour, size and strength share one draw call: halos of the hubs first, then every node.
+  const dotGroups = useMemo(() => {
+    const groups = new Map<string, DotGroup>();
+    if (!laid) return [];
+    const add = (layer: string, id: string, platform: Hub['platform'], diameter: number, opacity: number) => {
+      const at = laid.positions.get(id)!;
+      const dimmed = isDimmed(id);
+      const strength = dimmed ? DIMMED * opacity : opacity;
+      const key = `${layer}:${platform}:${diameter}:${strength}`;
+      const group = groups.get(key) ?? { key, color: palette.graphNode[platform], diameter, opacity: strength, points: [] };
+      group.points.push(vec(at.x, at.y));
+      groups.set(key, group);
+    };
+    for (const node of laid.graph.nodes) {
+      if (node.kind === 'hub') add('halo', node.id, node.platform, hubDiameter(node) * HALO_FACTOR, HALO_OPACITY);
+    }
+    for (const node of laid.graph.nodes) {
+      add('dot', node.id, node.platform, node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER, 1);
+    }
+    return [...groups.values()];
+  }, [laid, palette, isDimmed]);
+
+  // Label text is made once per layout. Skia's Paragraph falls back to other system fonts per character,
+  // which keeps Japanese names readable.
+  const paragraphs = useMemo(() => {
     const make = (text: string, color: string, weight: 400 | 600): SkParagraph => {
       const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center, maxLines: 1, ellipsis: '…' })
         .pushStyle({
@@ -74,77 +312,86 @@ export function GraphView({ laid }: { laid: Laid | null }) {
       paragraph.layout(LABEL_MAX_WIDTH);
       return paragraph;
     };
+    const result = new Map<string, SkParagraph>();
+    for (const node of laid?.graph.nodes ?? []) {
+      if (node.kind !== 'hub') continue;
+      const isPlatform = node.hubKind === 'platform';
+      result.set(
+        node.id,
+        make(isPlatform ? strings.platform[node.platform] : node.label, isPlatform ? palette.text : palette.textSecondary, isPlatform ? 600 : 400),
+      );
+    }
+    return result;
+  }, [laid, palette.text, palette.textSecondary]);
+
+  // Labels are chosen for the zoom the last pinch ended at: a hub gets its label when there is room for it, so
+  // zooming in shows more. Panning does not change the choice.
+  const labels = useMemo(() => {
+    if (!laid || !size) return [];
+    const centerX = (bounds.minX + bounds.maxX) / 2;
+    const centerY = (bounds.minY + bounds.maxY) / 2;
     const candidates: Label[] = [];
     for (const node of laid.graph.nodes) {
-      if (node.kind !== 'hub') continue;
+      if (node.kind !== 'hub' || isDimmed(node.id)) continue;
+      const paragraph = paragraphs.get(node.id)!;
       const at = laid.positions.get(node.id)!;
-      const isPlatform = node.hubKind === 'platform';
-      const paragraph = make(
-        isPlatform ? strings.platform[node.platform] : node.label,
-        isPlatform ? palette.text : palette.textSecondary,
-        isPlatform ? 600 : 400,
-      );
       const width = paragraph.getLongestLine();
       const height = paragraph.getHeight();
-      const cx = at.x * fit.scale + fit.x;
-      const top = at.y * fit.scale + fit.y + hubRadius(node) + LABEL_GAP;
+      const offset = hubDiameter(node) / 2 + LABEL_GAP;
+      const cx = (at.x - centerX) * labelScale + size.width / 2;
+      const top = (at.y - centerY) * labelScale + size.height / 2 + offset;
       candidates.push({
         id: node.id,
         left: cx - width / 2,
         top,
         width,
         height,
-        required: isPlatform,
+        required: node.hubKind === 'platform',
         priority: node.degree,
         paragraph,
-        x: cx - LABEL_MAX_WIDTH / 2,
-        y: top,
+        x: at.x,
+        y: at.y,
+        offset,
       });
     }
-    const shown = chooseLabels(candidates, size.width);
+    // The overview is centered on the screen, so labels there must fit its width. Zoomed in, the screen shows a part.
+    const overview = fit !== null && labelScale <= fit.scale * 1.01;
+    const shown = chooseLabels(candidates, overview ? size.width : null);
     return candidates.filter((candidate) => shown.has(candidate.id));
-  }, [laid, fit, size, palette.text, palette.textSecondary]);
+  }, [laid, size, bounds, labelScale, fit, paragraphs, isDimmed]);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     setSize((current) => (current && current.width === width && current.height === height ? current : { width, height }));
   };
 
-  const unit = fit ? 1 / fit.scale : 1;
+  const transform = useDerivedValue(() => [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }]);
 
   return (
     <View style={styles.container} onLayout={onLayout}>
       {laid && fit && size && (
-        <Animated.View style={[styles.canvas, fadeStyle]}>
-          <Canvas style={styles.canvas} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Group transform={[{ translateX: fit.x }, { translateY: fit.y }, { scale: fit.scale }]}>
-              <Path path={edgePath} style="stroke" strokeWidth={EDGE_WIDTH * unit} color={palette.graphEdge} />
-              {laid.graph.nodes.map((node) => {
-                if (node.kind !== 'hub') return null;
-                const at = laid.positions.get(node.id)!;
-                return (
-                  <Circle
-                    key={`halo:${node.id}`}
-                    cx={at.x}
-                    cy={at.y}
-                    r={hubRadius(node) * HALO_FACTOR * unit}
-                    color={palette.graphNode[node.platform]}
-                    opacity={HALO_OPACITY}
-                  />
-                );
-              })}
-              {laid.graph.nodes.map((node) => {
-                const at = laid.positions.get(node.id)!;
-                const radius = node.kind === 'hub' ? hubRadius(node) : ITEM_RADIUS;
-                return <Circle key={node.id} cx={at.x} cy={at.y} r={radius * unit} color={palette.graphNode[node.platform]} />;
-              })}
-            </Group>
-            {labels.map((label) => (
-              <Paragraph key={label.id} paragraph={label.paragraph} x={label.x} y={label.y} width={LABEL_MAX_WIDTH} />
-            ))}
-          </Canvas>
-        </Animated.View>
+        <GestureDetector gesture={gesture}>
+          <Animated.View
+            style={[styles.canvas, fadeStyle]}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={strings.viewConnections}>
+            <Canvas style={styles.canvas}>
+              <Group transform={transform}>
+                <Edges path={edgePaths.faint} color={palette.graphEdge} opacity={emphasised ? DIMMED : 1} scale={scale} />
+                <Edges path={edgePaths.strong} color={palette.graphEdge} opacity={1} scale={scale} />
+                {dotGroups.map((group) => (
+                  <Dots key={group.key} group={group} scale={scale} />
+                ))}
+              </Group>
+              {labels.map((label) => (
+                <LabelView key={label.id} label={label} scale={scale} x={tx} y={ty} />
+              ))}
+            </Canvas>
+          </Animated.View>
+        </GestureDetector>
       )}
+      {cardItem && <ItemCard key={cardItem.id} item={cardItem} onOpen={onOpen} />}
     </View>
   );
 }
