@@ -4,7 +4,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { saveItem } from '../db';
 import { strings } from '../i18n';
-import { isInboxFileName, parseInboxEntry, type InboxEntry } from './parse';
+import { isInboxFileName, oldestFirst, parseInboxEntry, type InboxEntry } from './parse';
 
 const APP_GROUP = 'group.com.yjn279.mitakke';
 
@@ -53,8 +53,7 @@ async function run(db: SQLiteDatabase): Promise<ImportReport> {
   }
 
   // Oldest first, so that the newest share is the one that remains for the same URL.
-  entries.sort((a, b) => a.entry.savedAt - b.entry.savedAt);
-  for (const { file, entry } of entries) {
+  for (const { file, entry } of oldestFirst(entries)) {
     try {
       await saveItem(db, { id: entry.id, url: entry.url, text: entry.text ?? '', savedAt: entry.savedAt });
       file.delete();

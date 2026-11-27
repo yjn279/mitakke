@@ -47,6 +47,42 @@ async function readLimited(body: BodySource['body'], maxBytes: number): Promise<
   return { bytes, truncated };
 }
 
+/** UTF-8 to text without relying on a global TextDecoder. Invalid sequences become U+FFFD. */
+export function decodeUtf8(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  let points: number[] = [];
+  let i = 0;
+  while (i < bytes.length) {
+    const lead = bytes[i];
+    let point = lead;
+    let extra = 0;
+    let min = 0;
+    if (lead >= 0xc2 && lead < 0xe0) [extra, min, point] = [1, 0x80, lead & 0x1f];
+    else if (lead >= 0xe0 && lead < 0xf0) [extra, min, point] = [2, 0x800, lead & 0x0f];
+    else if (lead >= 0xf0 && lead < 0xf5) [extra, min, point] = [3, 0x10000, lead & 0x07];
+    else if (lead >= 0x80) point = 0xfffd;
+    let length = 1;
+    if (extra > 0) {
+      let valid = i + extra < bytes.length;
+      for (let k = 1; valid && k <= extra; k++) {
+        const next = bytes[i + k];
+        if ((next & 0xc0) !== 0x80) valid = false;
+        else point = (point << 6) | (next & 0x3f);
+      }
+      if (valid && point >= min && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)) length = extra + 1;
+      else point = 0xfffd;
+    }
+    points.push(point);
+    i += length;
+    if (points.length >= 4096) {
+      parts.push(String.fromCodePoint(...points));
+      points = [];
+    }
+  }
+  parts.push(String.fromCodePoint(...points));
+  return parts.join('');
+}
+
 /** Drops an incomplete UTF-8 character at the end (a cut-off body). */
 function trimPartialUtf8(bytes: Uint8Array): Uint8Array {
   for (let back = 1; back <= Math.min(3, bytes.length); back++) {
@@ -77,7 +113,7 @@ function declaredCharset(contentType: string, bytes: Uint8Array, kind: BodyKind)
 export function decodeBody(bytes: Uint8Array, contentType: string, kind: BodyKind, truncated: boolean): string {
   const charset = declaredCharset(contentType, bytes, kind);
   if (charset !== null && !UTF8.has(charset)) throw new ContentError(`unsupported charset: ${charset}`);
-  const text = new TextDecoder('utf-8').decode(truncated ? trimPartialUtf8(bytes) : bytes);
+  const text = decodeUtf8(truncated ? trimPartialUtf8(bytes) : bytes).replace(/^\uFEFF/, '');
   if (charset === null && text.includes('�')) throw new ContentError('not UTF-8 and no charset declared');
   return text;
 }

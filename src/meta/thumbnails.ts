@@ -1,5 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
+import { thumbnailFailure } from './errors';
+
 /** Where thumbnails live (inside the app's Documents). The DB keeps only the saved name. */
 const directory = () => new Directory(Paths.document, 'thumbnails');
 
@@ -19,7 +21,7 @@ export async function downloadThumbnail(
   } catch (e) {
     // An aborted or failed download can leave a partial file behind.
     deleteThumbnail(name);
-    throw e;
+    throw thumbnailFailure(e);
   }
   return name;
 }

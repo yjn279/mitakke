@@ -106,3 +106,28 @@ export function layoutGraph(graph: Graph, previous?: Positions): Positions {
   run.step(Infinity);
   return run.positions();
 }
+
+/** How long the structure must stay unchanged before a new layout starts (the first layout starts at once). */
+export const SETTLE_MS = 800;
+/** Time spent computing before yielding to the screen */
+export const SLICE_MS = 8;
+
+/**
+ * Computes the layout after the structure has settled, in short slices with the screen getting control in between.
+ * Returns a function that cancels it; a cancelled layout never calls `onDone`. Callers cancel when the structure changes again.
+ */
+export function scheduleLayout(
+  graph: Graph,
+  previous: Positions | undefined,
+  onDone: (positions: Positions) => void,
+  { settleMs = SETTLE_MS, sliceMs = SLICE_MS } = {},
+): () => void {
+  const run = startLayout(graph, previous);
+  let timer: ReturnType<typeof setTimeout>;
+  const advance = () => {
+    if (run.step(sliceMs)) onDone(run.positions());
+    else timer = setTimeout(advance, 0);
+  };
+  timer = setTimeout(advance, previous ? settleMs : 0);
+  return () => clearTimeout(timer);
+}

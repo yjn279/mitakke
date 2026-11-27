@@ -73,3 +73,8 @@ export function parseInboxEntry(source: string): ParseResult {
 
   return { ok: true, entry: { id, url, text, savedAt: savedAtMs } };
 }
+
+/** The entries oldest first (a new array), so that the newest share of the same URL is saved last. */
+export function oldestFirst<T extends { entry: InboxEntry }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => a.entry.savedAt - b.entry.savedAt);
+}

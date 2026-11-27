@@ -1,4 +1,4 @@
-import { isInboxFileName, parseInboxEntry } from './parse';
+import { isInboxFileName, oldestFirst, parseInboxEntry } from './parse';
 
 const valid = {
   id: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
@@ -96,5 +96,14 @@ describe('isInboxFileName', () => {
     '.DS_Store',
   ])('%s is not a target', (name) => {
     expect(isInboxFileName(name)).toBe(false);
+  });
+});
+
+describe('oldestFirst', () => {
+  it('orders by savedAt, oldest first, without changing the input', () => {
+    const at = (savedAt: number) => ({ entry: { id: String(savedAt), url: 'https://example.com', text: null, savedAt } });
+    const input = [at(3000), at(1000), at(2000)];
+    expect(oldestFirst(input).map((i) => i.entry.savedAt)).toEqual([1000, 2000, 3000]);
+    expect(input.map((i) => i.entry.savedAt)).toEqual([3000, 1000, 2000]);
   });
 });

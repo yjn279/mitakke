@@ -1,4 +1,4 @@
-import { decodeBody, readBody, type BodySource } from './body';
+import { decodeBody, decodeUtf8, readBody, type BodySource } from './body';
 import { ContentError } from './errors';
 
 const encoder = new TextEncoder();
@@ -118,5 +118,21 @@ describe('decodeBody', () => {
 
   it('UTF-16 is a ContentError', () => {
     expect(() => decodeBody(Uint8Array.from([0xff, 0xfe, 0x61, 0x00]), 'text/html', 'html', false)).toThrow(ContentError);
+  });
+});
+
+describe('decodeUtf8', () => {
+  it('agrees with TextDecoder on valid text of every length class, including a long one', () => {
+    const text = 'a\u00e9\u3042\ud83d\ude00z'.repeat(3000);
+    expect(decodeUtf8(encoder.encode(text))).toBe(text);
+    expect(decodeUtf8(new Uint8Array())).toBe('');
+  });
+
+  it('turns invalid bytes into U+FFFD and keeps the valid text around them', () => {
+    expect(decodeUtf8(Uint8Array.from([0x61, 0x80, 0x62]))).toBe('a\ufffdb');
+    expect(decodeUtf8(Uint8Array.from([0xe3, 0x81, 0x61]))).toContain('a');
+    for (const bytes of [[0xc0, 0x80], [0xe3, 0x81], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xff, 0x41], [0x83, 0x65, 0x83, 0x58]]) {
+      expect(decodeUtf8(Uint8Array.from(bytes))).toContain('\ufffd');
+    }
   });
 });

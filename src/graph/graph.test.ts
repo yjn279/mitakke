@@ -2,7 +2,7 @@ import { buildGraph, graphSignature, type Graph, type GraphItem } from './build'
 import { fitToScreen, MAX_FIT_SCALE } from './fit';
 import { itemFromUrl, seedItems } from './fixtures';
 import { chooseLabels, type LabelCandidate } from './labels';
-import { layoutGraph, startLayout, type Positions } from './layout';
+import { layoutGraph, scheduleLayout, startLayout, type Positions } from './layout';
 
 const hubs = (graph: Graph) => graph.nodes.filter((node) => node.kind === 'hub');
 const hubIds = (graph: Graph) => hubs(graph).map((node) => node.id);
@@ -159,6 +159,44 @@ describe('layoutGraph', () => {
     expect(slices).toBeGreaterThan(1);
     expect(longest).toBeLessThan(100);
     expect([...run.positions()]).toEqual([...layoutGraph(graph)]);
+  });
+
+  it('waits for the structure to settle, starts at once the first time, and a cancelled layout never finishes', () => {
+    jest.useFakeTimers({ doNotFake: ['performance'] });
+    try {
+      const graph = buildGraph(seedItems(40));
+      const previous = layoutGraph(graph);
+      const options = { settleMs: 800, sliceMs: 2 };
+
+      const first = jest.fn();
+      scheduleLayout(graph, undefined, first, options);
+      jest.runAllTimers();
+      expect(first).toHaveBeenCalledTimes(1);
+      expect([...first.mock.calls[0][0]]).toEqual([...layoutGraph(graph)]);
+
+      const later = jest.fn();
+      scheduleLayout(graph, previous, later, options);
+      jest.advanceTimersByTime(799);
+      expect(later).not.toHaveBeenCalled();
+      jest.runAllTimers();
+      expect(later).toHaveBeenCalledTimes(1);
+      expect([...later.mock.calls[0][0]]).toEqual([...layoutGraph(graph, previous)]);
+
+      // The structure changes again before it settles: the first schedule is cancelled and only the second runs.
+      const cancelled = jest.fn();
+      const kept = jest.fn();
+      const cancel = scheduleLayout(graph, previous, cancelled, options);
+      jest.advanceTimersByTime(700);
+      cancel();
+      scheduleLayout(graph, previous, kept, options);
+      jest.advanceTimersByTime(700);
+      expect(kept).not.toHaveBeenCalled();
+      jest.runAllTimers();
+      expect(cancelled).not.toHaveBeenCalled();
+      expect(kept).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('settles 300 items in under a second', () => {
