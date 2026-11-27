@@ -32,7 +32,7 @@ npx expo start --ios
 
 Expo Go には共有拡張も App Group も無いため、共有の取り込みは動かない。画面の確認用。
 
-### シミュレータ用ビルドと共有拡張
+## シミュレータ用ビルドと共有拡張
 
 ```sh
 eas build -p ios --profile simulator
@@ -40,6 +40,11 @@ eas build -p ios --profile simulator
 
 成果物（`.app`）をシミュレータにインストールする。共有拡張は、Safari の共有ボタン → アプリの列の最後の「その他」→「編集」でミタッケを追加すると使える。
 
+ビルドの種類は `eas.json` の `simulator`（署名なし）と `production`。`.app` の中には、`PlugIns/share.appex`（bundle ID `com.yjn279.mitakke.share`）、本体と拡張の App Group `group.com.yjn279.mitakke` のエンタイトルメント、ライト・ダーク・tinted のアイコン、集約済みの `PrivacyInfo.xcprivacy` が入る。`eas init` や `eas build` が `app.json` に書き足した設定（`extra.eas.build.experimental` など）は消してからコミットする。
+
+## アイコンとスプラッシュ
+
+マークは、点が線でつながる星座（グラフ画面と同じ色）。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`・`splash-dark`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `background`（ライト `#FFFFFF`、ダーク `#000000`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
 ## 共有の仕組み
 
 共有拡張（`targets/share/`、Swift）が URL を App Group `group.com.yjn279.mitakke` の `inbox/<UUID>.json` に1件1ファイルで書く。
@@ -98,17 +103,15 @@ src/components/ 一覧の行（スワイプ削除）・プラットフォーム�
 src/graph/      つながりの組み立て・配置・画面合わせ・ズームと移動の範囲・当たり判定・強調する集合・ラベルの選択（純粋な関数）
 src/db/         SQLite のスキーマ・登録・検索・削除
 src/inbox/      inbox の検証と取り込み
-src/i18n/       日英の文言（`src/` で日本語を書くのはここだけ。コメントとテスト名は英語、日本語のテストデータは `\u` エスケープ）
-src/lib/        純粋な関数（URL の判定と正規化、日付、ID、公開ページの URL）
+src/i18n/       日英の文言と言語の選び方（`src/` で日本語を書くのはここだけ。コメントとテスト名は英語、日本語のテストデータは `\u` エスケープ）
+src/lib/        純粋な関数（URL の判定と正規化、日付、ID、タイトル、エラーの出どころ、公開ページの URL）
 src/meta/       メタデータの抽出・取得の流れ・サムネイルの保存
 src/theme/      色・余白・文字サイズ
 targets/share/  共有拡張（Swift）
-docs/           公開ページ（プライバシーポリシー・サポート、日英）
+plugins/        config plugin（共有拡張の表示名）
 locales/        表示名
+assets/icon/    アイコンとスプラッシュのマーク（SVG と PNG）
+scripts/        アイコンの書き出し
+docs/           公開ページ（プライバシーポリシー・サポート、日英）
 store.config.json  ストアの掲載情報（EAS Metadata）
-plugins/        config plugin
 ```
-
-## アイコンとスプラッシュ
-
-マークは、点が線でつながる星座（グラフ画面と同じ色）。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`・`splash-dark`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `background`（ライト `#FFFFFF`、ダーク `#000000`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
