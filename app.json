@@ -53,6 +53,7 @@
           }
         }
       ],
+      "./plugins/with-extension-no-debug-dylib",
       "@bacons/apple-targets",
       "./plugins/with-extension-display-names"
     ],

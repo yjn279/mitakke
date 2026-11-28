@@ -6,6 +6,8 @@ const palettes = {
   light: {
     background: '#FFFFFF',
     surface: '#F4F4F6',
+    sheet: '#FFFFFF',
+    sheetRow: '#F4F4F6',
     text: '#111114',
     textSecondary: '#6B6B76',
     separator: '#E4E4E8',
@@ -26,6 +28,8 @@ const palettes = {
   dark: {
     background: '#000000',
     surface: '#161618',
+    sheet: '#1C1C1E',
+    sheetRow: '#2C2C2E',
     text: '#F5F5F7',
     textSecondary: '#9A9AA5',
     separator: '#2A2A2E',

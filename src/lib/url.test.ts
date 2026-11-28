@@ -6,6 +6,11 @@ describe('urlFromInput', () => {
     (input) => expect(urlFromInput(input)).toBe(input.trim()),
   );
 
+  it('removes zero-width characters and spaces around the URL', () => {
+    expect(urlFromInput('\u200Bhttps://example.com/a\u200B\u2060')).toBe('https://example.com/a');
+    expect(urlFromInput(' \uFEFFhttps://example.com\u200D ')).toBe('https://example.com');
+  });
+
   it.each(['cat', 'example.com', 'https://', 'ftp://example.com', '\u898b\u305f https://example.com', '', '  ', 'https://a.com b', 'https:///path'])(
     '%j is not a URL',
     (input) => expect(urlFromInput(input)).toBeNull(),

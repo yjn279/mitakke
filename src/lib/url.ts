@@ -27,7 +27,8 @@ export function parseUrl(input: string): ParsedUrl | null {
 
 /** The trimmed input if it is a URL, otherwise null. */
 export function urlFromInput(input: string): string | null {
-  const trimmed = input.trim();
+  // Pasted text often carries zero-width characters at its ends, which `trim` leaves.
+  const trimmed = input.replace(/^[\s\u200B-\u200D\u2060\uFEFF]+|[\s\u200B-\u200D\u2060\uFEFF]+$/g, '');
   return parseUrl(trimmed) ? trimmed : null;
 }
 

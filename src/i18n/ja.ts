@@ -30,7 +30,7 @@ export const ja = {
     shareHeading: '共有シートに追加するには',
     steps: [
       'どのアプリでも共有ボタンをタップします。',
-      'アプリの列の最後にある「その他」をタップします。',
+      '列の最後の「その他」をタップします。',
       `「編集」をタップし、${name}を追加します。`,
     ],
     privacy: 'プライバシーポリシー',
@@ -39,7 +39,7 @@ export const ja = {
   },
   appGroupUnavailable: '共有の保存場所にアクセスできません',
   importFailed: (reason: string) => `共有された項目を取り込めませんでした（${reason}）`,
-  openFailed: (reason: string) => `開けませんでした（${reason}）`,
+  openFailed: '開けませんでした',
   inboxError: {
     jsonSyntax: 'JSON として読めません',
     notObject: 'オブジェクトではありません',

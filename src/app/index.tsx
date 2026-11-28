@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -17,6 +17,9 @@ import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { newId } from '../lib/uuid';
 import { fontSize, iconButtonSize, radius, spacing, usePalette } from '../theme';
+
+/** How long after opening a page further opens are ignored, in milliseconds */
+const OPEN_COOLDOWN_MS = 1500;
 
 function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -150,12 +153,20 @@ export default function HomeScreen() {
     setVersion((n) => n + 1);
   };
 
+  // Taps while a page is being opened are ignored: a second request fails while the app is still leaving.
+  // The lock outlasts a successful request by a moment, because the request resolves before the app has left.
+  const opening = useRef(false);
   const open = async (url: string) => {
+    if (opening.current) return;
+    opening.current = true;
     try {
       await Linking.openURL(url);
       setError('open', []);
+      setTimeout(() => (opening.current = false), OPEN_COOLDOWN_MS);
     } catch (e) {
-      setError('open', [strings.openFailed(describe(e))]);
+      console.warn(`Could not open ${url}: ${describe(e)}`);
+      setError('open', [strings.openFailed]);
+      opening.current = false;
     }
   };
 
