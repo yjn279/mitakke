@@ -43,3 +43,7 @@ yarn-error.*
 
 # 共有拡張の言語別の表示名（prebuild が locales/ から作る）
 /targets/share/*.lproj
+
+# ローカルの作業用ディレクトリ（git の worktree とリリース作業の資料）
+.worktrees/
+.trinity/
