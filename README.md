@@ -93,6 +93,8 @@ DB のスキーマは `src/db/sql.ts` の1か所にあり、変えたときは�
 
 ストアの掲載情報は `store.config.json`（EAS Metadata。`eas metadata:lint` で検証）。審査用の連絡先は公開リポジトリに置かない。
 
+スクリーンショットは `store/apple/screenshot/<ja|en-US>/<APP_IPHONE_67|APP_IPHONE_61>/01.png` から4枚ずつ置き、シミュレータ用ビルドを iPhone 17 Pro Max（6.9 インチ）と 6.3 インチの機種で撮影して作る。
+
 プライバシーマニフェストは、本体を `app.json` の `ios.privacyManifests`（追跡なし・収集なし）から prebuild が作り、ライブラリが使う API の申告は pod install のときの集約が足す。共有拡張は理由の申告が必要な API を使わないので、独自のマニフェストを持たない。
 
 ## ディレクトリ構成
