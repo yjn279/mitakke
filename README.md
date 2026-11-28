@@ -42,6 +42,8 @@ eas build -p ios --profile simulator
 
 ビルドの種類は `eas.json` の `simulator`（署名なし）と `production`。`.app` の中には、`PlugIns/share.appex`（bundle ID `com.yjn279.mitakke.share`）、本体と拡張の App Group `group.com.yjn279.mitakke` のエンタイトルメント、ライト・ダーク・tinted のアイコン、集約済みの `PrivacyInfo.xcprivacy` が入る。`eas init` や `eas build` が `app.json` に書き足した設定（`extra.eas.build.experimental` など）は消してからコミットする。
 
+TestFlight への提出（`eas submit -p ios --profile production`）は、`eas.json` の `submit` の `production` プロファイルを使い、App Store Connect API キーを環境変数 `ASC_KEY_PATH`（鍵ファイルのパス）・`ASC_KEY_ID`・`ASC_ISSUER_ID` から読む。
+
 ## アイコンとスプラッシュ
 
 マークは、点が線でつながる星座（グラフ画面と同じ色）。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`・`splash-dark`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `background`（ライト `#FFFFFF`、ダーク `#000000`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
