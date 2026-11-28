@@ -19,7 +19,7 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
     <Pressable
       onPress={() => Linking.openURL(url)}
       accessibilityRole="link"
-      style={[styles.row, { backgroundColor: palette.surface }]}>
+      style={[styles.row, { backgroundColor: palette.sheetRow }]}>
       <Text style={[styles.body, { color: palette.text }]}>{label}</Text>
       <SymbolView name="arrow.up.right" size={14} tintColor={palette.textSecondary} />
     </Pressable>
@@ -27,7 +27,7 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <ScrollView style={{ backgroundColor: palette.background }} contentContainerStyle={styles.content}>
+      <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
             {about.title}

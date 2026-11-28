@@ -37,7 +37,7 @@ export const en: typeof ja = {
   },
   appGroupUnavailable: "Can't access shared storage",
   importFailed: (reason) => `Couldn't import shared items (${reason})`,
-  openFailed: (reason) => `Couldn't open (${reason})`,
+  openFailed: "Couldn't open",
   inboxError: {
     jsonSyntax: 'Not valid JSON',
     notObject: 'Not an object',

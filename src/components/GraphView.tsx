@@ -4,6 +4,7 @@ import {
   Paragraph,
   Path,
   Points,
+  RoundedRect,
   Skia,
   TextAlign,
   vec,
@@ -33,7 +34,19 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Item } from '../db';
 import type { Graph } from '../graph/build';
-import { boundsOf, clamp, clampScale, fitToScreen, translateRange, type Bounds, type Fit, type Size } from '../graph/fit';
+import type { Positions } from '../graph/layout';
+import {
+  boundsOf,
+  fitToScreen,
+  flingVelocity,
+  panView,
+  pinchView,
+  stretchToScreen,
+  translateRange,
+  type Bounds,
+  type Fit,
+  type Size,
+} from '../graph/fit';
 import { chooseLabels, type LabelCandidate } from '../graph/labels';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { strings } from '../i18n';
@@ -57,6 +70,7 @@ const DIMMED = 0.14;
 const LABEL_FONT_SIZE = 12;
 const LABEL_MAX_WIDTH = 150;
 const LABEL_GAP = 4;
+const LABEL_PAD = 3;
 const FADE_MS = 700;
 const DECELERATION = 0.996;
 
@@ -95,11 +109,13 @@ function Edges({ path, color, opacity, scale }: { path: SkPath; color: string; o
 /** A label under its hub. It follows the live view, so it moves with the dots during a gesture. */
 function LabelView({
   label,
+  backdrop,
   scale,
   x,
   y,
 }: {
   label: Label;
+  backdrop: string;
   scale: SharedValue<number>;
   x: SharedValue<number>;
   y: SharedValue<number>;
@@ -111,6 +127,16 @@ function LabelView({
   ]);
   return (
     <Group transform={transform}>
+      {/* Edges run under the label, so the text gets a backdrop in the screen's colour */}
+      <RoundedRect
+        x={(LABEL_MAX_WIDTH - label.width) / 2 - LABEL_PAD}
+        y={-LABEL_PAD / 2}
+        width={label.width + LABEL_PAD * 2}
+        height={label.height + LABEL_PAD}
+        r={4}
+        color={backdrop}
+        opacity={0.85}
+      />
       <Paragraph paragraph={label.paragraph} x={0} y={0} width={LABEL_MAX_WIDTH} />
     </Group>
   );
@@ -147,8 +173,13 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   // The zoom the labels are chosen for: where the last pinch ended, or the overview of the current fit.
   const [zoomState, setZoomState] = useState<{ fit: Fit | null; zoom: number }>({ fit: null, zoom: 1 });
 
-  const fit = useMemo(() => (laid && size ? fitToScreen(laid.positions, size, MARGIN) : null), [laid, size]);
-  const bounds = useMemo(() => (laid && laid.positions.size > 0 ? boundsOf(laid.positions) : NO_BOUNDS), [laid]);
+  // The layout is stretched to the screen's shape, and everything below uses these positions.
+  const positions = useMemo<Positions>(
+    () => (laid && size ? stretchToScreen(laid.positions, size, MARGIN) : new Map()),
+    [laid, size],
+  );
+  const fit = useMemo(() => (laid && size ? fitToScreen(positions, size, MARGIN) : null), [laid, positions, size]);
+  const bounds = useMemo(() => (positions.size > 0 ? boundsOf(positions) : NO_BOUNDS), [positions]);
 
   const labelScale = fit && zoomState.fit === fit ? zoomState.zoom : (fit?.scale ?? 1);
 
@@ -182,10 +213,10 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   const targets = useMemo<Target[]>(() => {
     if (!laid) return [];
     return laid.graph.nodes.map((node) => {
-      const at = laid.positions.get(node.id)!;
+      const at = positions.get(node.id)!;
       return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER) / 2 };
     });
-  }, [laid]);
+  }, [laid, positions]);
 
   const onTap = useCallback(
     (x: number, y: number, viewScale: number, viewX: number, viewY: number) => {
@@ -213,6 +244,7 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
       scheduleOnRN(dismissKeyboard);
     },
     onActivate: () => {
+      // The translation counts from where the finger first touched, so the content follows it from the start
       panStartX.set(tx.get());
       panStartY.set(ty.get());
     },
@@ -224,14 +256,19 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
         return;
       }
       const range = translateRange(scale.get(), bounds, viewSize);
-      tx.set(clamp(panStartX.get() + event.translationX, range.minX, range.maxX));
-      ty.set(clamp(panStartY.get() + event.translationY, range.minY, range.maxY));
+      const next = panView(
+        { x: panStartX.get(), y: panStartY.get() },
+        { x: event.translationX, y: event.translationY },
+        range,
+      );
+      tx.set(next.x);
+      ty.set(next.y);
     },
     onDeactivate: (event) => {
       if (pinching.get()) return;
       const range = translateRange(scale.get(), bounds, viewSize);
-      tx.set(withDecay({ velocity: event.velocityX, deceleration: DECELERATION, clamp: [range.minX, range.maxX] }));
-      ty.set(withDecay({ velocity: event.velocityY, deceleration: DECELERATION, clamp: [range.minY, range.maxY] }));
+      tx.set(withDecay({ velocity: flingVelocity(event.velocityX), deceleration: DECELERATION, clamp: [range.minX, range.maxX] }));
+      ty.set(withDecay({ velocity: flingVelocity(event.velocityY), deceleration: DECELERATION, clamp: [range.minY, range.maxY] }));
     },
   });
 
@@ -242,12 +279,10 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
     },
     onUpdate: (event) => {
       const start = pinchStart.get();
-      const next = clampScale(start.scale * event.scale, fitScale);
-      const ratio = next / start.scale;
-      const range = translateRange(next, bounds, viewSize);
-      scale.set(next);
-      tx.set(clamp(event.focalX - (start.focalX - start.x) * ratio, range.minX, range.maxX));
-      ty.set(clamp(event.focalY - (start.focalY - start.y) * ratio, range.minY, range.maxY));
+      const next = pinchView(start, event.scale, { x: event.focalX, y: event.focalY }, fitScale, bounds, viewSize);
+      scale.set(next.scale);
+      tx.set(next.x);
+      ty.set(next.y);
     },
     onDeactivate: () => {
       pinching.set(false);
@@ -277,20 +312,20 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
     for (const edge of laid.graph.edges) {
       const source = laid.graph.nodes[edge.source].id;
       const target = laid.graph.nodes[edge.target].id;
-      const from = laid.positions.get(source)!;
-      const to = laid.positions.get(target)!;
+      const from = positions.get(source)!;
+      const to = positions.get(target)!;
       const builder = isDimmed(source) || isDimmed(target) ? faint : strong;
       builder.moveTo(from.x, from.y).lineTo(to.x, to.y);
     }
     return { strong: strong.build(), faint: faint.build() };
-  }, [laid, isDimmed]);
+  }, [laid, positions, isDimmed]);
 
   // Dots of one colour, size and strength share one draw call: halos of the hubs first, then every node.
   const dotGroups = useMemo(() => {
     const groups = new Map<string, DotGroup>();
     if (!laid) return [];
     const add = (layer: string, id: string, platform: Hub['platform'], diameter: number, opacity: number) => {
-      const at = laid.positions.get(id)!;
+      const at = positions.get(id)!;
       const dimmed = isDimmed(id);
       const strength = dimmed ? DIMMED * opacity : opacity;
       const key = `${layer}:${platform}:${diameter}:${strength}`;
@@ -305,7 +340,7 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
       add('dot', node.id, node.platform, node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER, 1);
     }
     return [...groups.values()];
-  }, [laid, palette, isDimmed]);
+  }, [laid, positions, palette, isDimmed]);
 
   // Label text is made once per layout. Skia's Paragraph falls back to other system fonts per character,
   // which keeps Japanese names readable.
@@ -346,7 +381,7 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
     for (const node of laid.graph.nodes) {
       if (node.kind !== 'hub' || isDimmed(node.id)) continue;
       const paragraph = paragraphs.get(node.id)!;
-      const at = laid.positions.get(node.id)!;
+      const at = positions.get(node.id)!;
       const width = paragraph.getLongestLine();
       const height = paragraph.getHeight();
       const offset = hubDiameter(node) / 2 + LABEL_GAP;
@@ -370,7 +405,7 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
     const overview = fit !== null && labelScale <= fit.scale * 1.01;
     const shown = chooseLabels(candidates, overview ? size.width : null);
     return candidates.filter((candidate) => shown.has(candidate.id));
-  }, [laid, size, bounds, labelScale, fit, paragraphs, isDimmed]);
+  }, [laid, positions, size, bounds, labelScale, fit, paragraphs, isDimmed]);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -397,7 +432,7 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
                 ))}
               </Group>
               {labels.map((label) => (
-                <LabelView key={label.id} label={label} scale={scale} x={tx} y={ty} />
+                <LabelView key={label.id} label={label} backdrop={palette.background} scale={scale} x={tx} y={ty} />
               ))}
             </Canvas>
           </Animated.View>

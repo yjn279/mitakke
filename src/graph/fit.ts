@@ -29,6 +29,31 @@ export function fitToScreen(positions: Positions, size: Size, margin: number): F
   };
 }
 
+/** `value` limited to [low, high] */
+export function clamp(value: number, low: number, high: number): number {
+  'worklet';
+  return Math.min(high, Math.max(low, value));
+}
+
+/** The tallest the layout may be stretched, as a multiple of its natural height */
+export const MAX_STRETCH = 3;
+
+/**
+ * The layout stretched vertically so that its shape matches the screen's. A round layout on a tall screen would
+ * leave the top and bottom empty. Stretching only moves points apart, so nothing starts to overlap.
+ */
+export function stretchToScreen(positions: Positions, size: Size, margin: number): Positions {
+  if (positions.size === 0) return positions;
+  const { minX, maxX, minY, maxY } = boundsOf(positions);
+  const width = maxX - minX;
+  const height = maxY - minY;
+  if (width <= 0 || height <= 0) return positions;
+  const screenShape = Math.max(size.height - margin * 2, 1) / Math.max(size.width - margin * 2, 1);
+  const factor = clamp((screenShape * width) / height, 1, MAX_STRETCH);
+  const centerY = (minY + maxY) / 2;
+  return new Map([...positions].map(([id, p]) => [id, { x: p.x, y: centerY + (p.y - centerY) * factor }]));
+}
+
 /** The box that contains every point (positions must not be empty) */
 export function boundsOf(positions: Positions): Bounds {
   let minX = Infinity;
@@ -69,8 +94,40 @@ export function translateRange(scale: number, bounds: Bounds, size: Size): Bound
   };
 }
 
-/** `value` limited to [low, high] */
-export function clamp(value: number, low: number, high: number): number {
+/** The view after a pan: the content moves exactly as far as the finger did, within `range`. */
+export function panView(start: { x: number; y: number }, translation: { x: number; y: number }, range: Bounds) {
   'worklet';
-  return Math.min(high, Math.max(low, value));
+  return {
+    x: clamp(start.x + translation.x, range.minX, range.maxX),
+    y: clamp(start.y + translation.y, range.minY, range.maxY),
+  };
+}
+
+/** The view after a pinch: the content point that was under the fingers at the start stays under them. */
+export function pinchView(
+  start: { scale: number; x: number; y: number; focalX: number; focalY: number },
+  gestureScale: number,
+  focal: { x: number; y: number },
+  fitScale: number,
+  bounds: Bounds,
+  size: Size,
+) {
+  'worklet';
+  const scale = clampScale(start.scale * gestureScale, fitScale);
+  const ratio = scale / start.scale;
+  const range = translateRange(scale, bounds, size);
+  return {
+    scale,
+    x: clamp(focal.x - (start.focalX - start.x) * ratio, range.minX, range.maxX),
+    y: clamp(focal.y - (start.focalY - start.y) * ratio, range.minY, range.maxY),
+  };
+}
+
+/** Slower releases than this (points per second) stop at once instead of gliding on. */
+export const FLING_MIN_SPEED = 250;
+
+/** The velocity to glide on with after release: none for a slow release, so the view stays where the finger left it. */
+export function flingVelocity(velocity: number): number {
+  'worklet';
+  return Math.abs(velocity) < FLING_MIN_SPEED ? 0 : velocity;
 }

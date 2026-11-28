@@ -1,5 +1,5 @@
 import { buildGraph, graphSignature, type Graph, type GraphItem } from './build';
-import { fitToScreen, MAX_FIT_SCALE } from './fit';
+import { boundsOf, fitToScreen, flingVelocity, MAX_FIT_SCALE, panView, pinchView, stretchToScreen, translateRange } from './fit';
 import { itemFromUrl, seedItems } from './fixtures';
 import { chooseLabels, type LabelCandidate } from './labels';
 import { layoutGraph, scheduleLayout, startLayout, type Positions } from './layout';
@@ -244,6 +244,85 @@ describe('fitToScreen', () => {
   it('an empty layout gives a finite fit', () => {
     const fit = fitToScreen(new Map(), size, margin);
     expect([fit.scale, fit.x, fit.y].every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('stretchToScreen', () => {
+  const tall = { width: 402, height: 780 };
+  const heightShare = (positions: Positions, size: { width: number; height: number }) => {
+    const fit = fitToScreen(positions, size, 40);
+    const { minY, maxY } = boundsOf(positions);
+    return ((maxY - minY) * fit.scale) / size.height;
+  };
+
+  it('uses much more of a tall screen than the layout as it is', () => {
+    const positions = layoutGraph(buildGraph(seedItems(30)));
+    const stretched = stretchToScreen(positions, tall, 40);
+    expect(heightShare(stretched, tall)).toBeGreaterThan(heightShare(positions, tall) * 1.5);
+    expect(heightShare(stretched, tall)).toBeGreaterThan(0.6);
+  });
+
+  it('keeps x, the centre and the order of the points, and is the same every time', () => {
+    const positions = layoutGraph(buildGraph(seedItems(30)));
+    const stretched = stretchToScreen(positions, tall, 40);
+    expect([...stretched]).toEqual([...stretchToScreen(positions, tall, 40)]);
+    const before = boundsOf(positions);
+    const after = boundsOf(stretched);
+    expect((after.minY + after.maxY) / 2).toBeCloseTo((before.minY + before.maxY) / 2);
+    for (const [id, p] of positions) expect(stretched.get(id)!.x).toBe(p.x);
+  });
+
+  it('does not squash a layout that is already tall, or one with no height', () => {
+    const tallLayout: Positions = new Map([['a', { x: 0, y: 0 }], ['b', { x: 10, y: 400 }]]);
+    expect(stretchToScreen(tallLayout, tall, 40)).toEqual(tallLayout);
+    const flat: Positions = new Map([['a', { x: 0, y: 5 }], ['b', { x: 90, y: 5 }]]);
+    expect(stretchToScreen(flat, tall, 40)).toEqual(flat);
+  });
+
+  it('leaves a wide screen alone and caps the stretch', () => {
+    const square: Positions = new Map([['a', { x: 0, y: 0 }], ['b', { x: 100, y: 100 }]]);
+    expect(stretchToScreen(square, { width: 800, height: 400 }, 40)).toEqual(square);
+    const positions: Positions = new Map([['a', { x: 0, y: 0 }], ['b', { x: 100, y: 10 }]]);
+    const capped = boundsOf(stretchToScreen(positions, { width: 100, height: 5000 }, 40));
+    expect(capped.maxY - capped.minY).toBeCloseTo(30);
+  });
+});
+
+describe('pan and pinch', () => {
+  const size = { width: 400, height: 800 };
+  const bounds = { minX: -200, maxX: 200, minY: -400, maxY: 400 };
+  const wide = { minX: -1e6, maxX: 1e6, minY: -1e6, maxY: 1e6 };
+
+  it('a pan moves the content exactly as far as the finger, at any zoom', () => {
+    const start = { x: 200, y: 400 };
+    expect(panView(start, { x: 100, y: -37 }, wide)).toEqual({ x: 300, y: 363 });
+  });
+
+  it('a pan stays inside the range', () => {
+    const range = translateRange(1, bounds, size);
+    const moved = panView({ x: 200, y: 400 }, { x: 5000, y: -5000 }, range);
+    expect(moved).toEqual({ x: range.maxX, y: range.minY });
+  });
+
+  it('a pinch keeps the content point under the fingers there, and follows the fingers as they move', () => {
+    const start = { scale: 2, x: 30, y: 60, focalX: 150, focalY: 300 };
+    const content = { x: (start.focalX - start.x) / start.scale, y: (start.focalY - start.y) / start.scale };
+    const moved = pinchView(start, 1.5, { x: 180, y: 280 }, 1, bounds, size);
+    expect(moved.scale).toBeCloseTo(3);
+    expect(content.x * moved.scale + moved.x).toBeCloseTo(180);
+    expect(content.y * moved.scale + moved.y).toBeCloseTo(280);
+  });
+
+  it('a pinch is limited to the zoom range', () => {
+    const start = { scale: 1, x: 0, y: 0, focalX: 200, focalY: 400 };
+    expect(pinchView(start, 1000, { x: 200, y: 400 }, 1, bounds, size).scale).toBe(8);
+    expect(pinchView(start, 0.001, { x: 200, y: 400 }, 1, bounds, size).scale).toBeCloseTo(0.6);
+  });
+
+  it('a slow release does not glide on, a fast one does', () => {
+    expect(flingVelocity(120)).toBe(0);
+    expect(flingVelocity(-249)).toBe(0);
+    expect(flingVelocity(-900)).toBe(-900);
   });
 });
 
