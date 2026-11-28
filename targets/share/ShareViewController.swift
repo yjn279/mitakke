@@ -1,11 +1,16 @@
 import UIKit
 import UniformTypeIdentifiers
 
-/// 共有された URL（と共有テキスト）を App Group の inbox に1件1ファイルで書き、トーストを出して閉じる。
+/// 共有された URL（と共有テキスト）を App Group の inbox に1件1ファイルで書き、触覚で知らせてすぐ閉じる。
 /// ホストアプリも本体も開かない。React Native もネットワークも使わない。
-final class ShareViewController: UIViewController {
+///
+/// 画面を持たない。ビューコントローラの拡張は、iOS が不透明な土台（系統の背景色）で包んで出し、閉じるときに
+/// それが画面ほぼ全体を覆って下へ滑る。この土台は拡張の側から消せないので、画面を持たず、共有シートが
+/// そのまま閉じるようにしている。
+final class ShareViewController: NSObject, NSExtensionRequestHandling {
     private static let appGroup = "group.com.yjn279.mitakke"
-    private static let toastDuration: TimeInterval = 0.9
+
+    private var extensionContext: NSExtensionContext?
 
     private enum ShareError: LocalizedError {
         case noLink
@@ -46,49 +51,16 @@ final class ShareViewController: UIViewController {
 
     private var finished = false
 
-    private let isJapanese = Bundle.main.preferredLocalizations.first == "ja"
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .clear
-    }
-
-    // 共有シートは、拡張の view を不透明な土台（系統の背景色）で包んで出す。土台を透明にすると、
-    // 背後の共有シートがそのまま見え、トーストだけが浮く。土台は表示のたびに作り直されることがあるため、
-    // 表示前と配置のたびに透明にする。
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        clearHostBackground()
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        clearHostBackground()
-    }
-
-    private func clearHostBackground() {
-        var current: UIView? = view
-        while let ancestor = current {
-            ancestor.backgroundColor = .clear
-            ancestor.isOpaque = false
-            ancestor.layer.isOpaque = false
-            current = ancestor.superview
-        }
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
+    func beginRequest(with context: NSExtensionContext) {
+        extensionContext = context
         Task { @MainActor in
             do {
                 let shared = try await receive(within: Self.receiveTimeout)
                 try save(shared)
-                showToast(symbol: "checkmark.circle.fill", message: isJapanese ? "保存しました" : "Saved", success: true)
+                notify(success: true)
                 finish(error: nil)
-            } catch ShareError.noLink {
-                showToast(symbol: "exclamationmark.circle.fill", message: isJapanese ? "リンクが見つかりませんでした" : "No link found", success: false)
-                finish(error: ShareError.noLink)
             } catch {
-                showToast(symbol: "exclamationmark.circle.fill", message: isJapanese ? "保存できませんでした" : "Couldn't save", success: false)
+                notify(success: false)
                 finish(error: error)
             }
         }
@@ -205,52 +177,18 @@ final class ShareViewController: UIViewController {
 
     // MARK: - 表示
 
-    private func showToast(symbol: String, message: String, success: Bool) {
-        let feedback = UINotificationFeedbackGenerator()
-        feedback.notificationOccurred(success ? .success : .error)
-
-        let icon = UIImageView(image: UIImage(systemName: symbol))
-        icon.tintColor = success ? .systemGreen : .systemRed
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-
-        let label = UILabel()
-        label.text = message
-        label.font = .preferredFont(forTextStyle: .headline)
-        label.textColor = .label
-
-        let stack = UIStackView(arrangedSubviews: [icon, label])
-        stack.axis = .horizontal
-        stack.alignment = .center
-        stack.spacing = 10
-        stack.translatesAutoresizingMaskIntoConstraints = false
-
-        let toast = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
-        toast.layer.cornerRadius = 18
-        toast.clipsToBounds = true
-        toast.translatesAutoresizingMaskIntoConstraints = false
-        toast.contentView.addSubview(stack)
-        view.addSubview(toast)
-
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: toast.contentView.topAnchor, constant: 14),
-            stack.bottomAnchor.constraint(equalTo: toast.contentView.bottomAnchor, constant: -14),
-            stack.leadingAnchor.constraint(equalTo: toast.contentView.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: toast.contentView.trailingAnchor, constant: -20),
-            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            toast.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-        ])
+    private func notify(success: Bool) {
+        UINotificationFeedbackGenerator().notificationOccurred(success ? .success : .error)
     }
 
     /// 共有を閉じる。`completeRequest` か `cancelRequest` のどちらかを、必ず1回だけ呼ぶ。
     private func finish(error: Error?) {
         guard !finished else { return }
         finished = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.toastDuration) { [weak self] in
-            if let error {
-                self?.extensionContext?.cancelRequest(withError: error)
-            } else {
-                self?.extensionContext?.completeRequest(returningItems: [])
-            }
+        if let error {
+            extensionContext?.cancelRequest(withError: error)
+        } else {
+            extensionContext?.completeRequest(returningItems: [])
         }
     }
 }

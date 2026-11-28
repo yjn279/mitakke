@@ -47,7 +47,7 @@ eas build -p ios --profile simulator
 マークは、点が線でつながる星座（グラフ画面と同じ色）。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`・`splash-dark`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `background`（ライト `#FFFFFF`、ダーク `#000000`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
 ## 共有の仕組み
 
-共有拡張（`targets/share/`、Swift）が URL を App Group `group.com.yjn279.mitakke` の `inbox/<UUID>.json` に1件1ファイルで書く。
+共有拡張（`targets/share/`、Swift）が URL を App Group `group.com.yjn279.mitakke` の `inbox/<UUID>.json` に1件1ファイルで書く。拡張は画面を持たない（`NSExtensionRequestHandling`）。保存の結果は触覚で知らせ、共有シートはそのまま閉じる。ビューコントローラの拡張だと、iOS が出す不透明な土台が閉じるときに画面を覆って滑るため。保存に失敗したときの文言は出ない。
 
 ```json
 {"id": "<UUID 小文字>", "url": "https://…", "text": "共有テキスト または null", "savedAt": "2026-11-28T09:15:00.000Z"}
