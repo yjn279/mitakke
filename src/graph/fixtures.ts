@@ -1,0 +1,31 @@
+/** Test fixtures: items shaped the way the app stores them. */
+import { authorFromUrl } from '../meta/sources';
+import { domainOf, parseUrl, platformOf } from '../lib/url';
+import type { GraphItem } from './build';
+
+export function itemFromUrl(id: string, url: string, author?: string): GraphItem {
+  const host = parseUrl(url)!.host;
+  return { id, platform: platformOf(host), domain: domainOf(host), author: author ?? authorFromUrl(url) ?? '' };
+}
+
+/** `count` items with the same distribution as the P8 seed script: 12 users, 16 hosts. */
+export function seedItems(count: number): GraphItem[] {
+  const users = Array.from({ length: 12 }, (_, i) => `sample_user_${i + 1}`);
+  const hosts = Array.from({ length: 16 }, (_, i) => `site${i + 1}.example.com`);
+  const pick = <T,>(list: T[], i: number) => list[i % list.length];
+  const id11 = (i: number) => (i.toString(36) + 'abcdefghijk').slice(0, 11);
+  return Array.from({ length: count }, (_, i) => {
+    const k = i % 10;
+    const url =
+      k < 3
+        ? `https://www.youtube.com/watch?v=${id11(i)}`
+        : k < 5
+          ? `https://x.com/${pick(users, i)}/status/${1800000000000000000n + BigInt(i)}`
+          : k < 7
+            ? `https://www.tiktok.com/@${pick(users, i * 7)}/video/${7300000000000000000n + BigInt(i)}`
+            : k < 8
+              ? `https://www.instagram.com/p/${id11(i * 3)}/`
+              : `https://${pick(hosts, i * 5)}/articles/${i}`;
+    return itemFromUrl(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, url);
+  });
+}

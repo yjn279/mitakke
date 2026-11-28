@@ -1,0 +1,56 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "2026 yjn279",
+    "categories": [
+      "PRODUCTIVITY",
+      "UTILITIES"
+    ],
+    "release": {
+      "automaticRelease": false
+    },
+    "info": {
+      "ja": {
+        "title": "ミタッケ - 見たものに、また会える",
+        "subtitle": "共有ボタンで保存、あとから探して元の投稿へ",
+        "promoText": "SNSの投稿も、動画も、記事も。気になったら共有ボタンから保存できます。どこで見たか忘れても、検索してタップすれば元の投稿が開きます。保存したものは、このiPhoneの中だけに残ります。",
+        "keywords": [
+          "ブックマーク",
+          "あとで読む",
+          "あとで見る",
+          "いいね",
+          "お気に入り",
+          "記事",
+          "動画",
+          "SNS"
+        ],
+        "description": "見たものに、また会える。\n\n「あれ、どこで見たっけ？」\nタイムラインに流れてきた投稿、おすすめに出てきた動画、友だちが送ってくれた記事。いいねや保存はアプリごとに散らばっていて、あとから探しても見つかりません。\n\nミタッケは、どのアプリで見たものも1か所に残しておける、記憶のしおりです。\n\n■ 共有ボタンで保存\n見ているアプリで共有ボタンを押し、ミタッケを選ぶだけ。元のアプリから離れずに保存できます。X、YouTube、TikTok、Instagram、Safari など、共有ボタンからリンクを送れるアプリで使えます。\n\n■ 探して、元の投稿へ\n覚えている言葉で検索し、タップすると元の投稿やページが開きます。どのアプリで見たかは、一覧のアイコンで分かります。\n\n■ 見てきたものが、つながって見える\n保存が増えるほど、あなたが見てきたもののつながりが1枚の図になって見えてきます。\n\n■ 溜めても、追われない\n未読の数もフォルダ分けもありません。保存したら忘れて大丈夫です。思い出したときに探せば見つかります。\n\n■ このiPhoneの中だけに\nアカウント登録は不要です。保存したものはこの端末の中だけに残り、運営者のサーバーへ送られることはありません。広告も行動の追跡もありません。\n\n※ 保存したものは、ほかの端末とは同期されません。\n※ X、YouTube、TikTok、Instagram は各社の商標です。ミタッケは各社と提携していません。",
+        "privacyPolicyUrl": "https://yjn279.github.io/mitakke/privacy/",
+        "supportUrl": "https://yjn279.github.io/mitakke/support/"
+      },
+      "en-US": {
+        "title": "Mitakke - Save What You See",
+        "subtitle": "Share to save. Find it again.",
+        "promoText": "Save posts, videos, and articles from the Share button. Forgot where you saw something? Search, tap, and the original opens. Everything you save stays on your iPhone.",
+        "keywords": [
+          "bookmark",
+          "read later",
+          "links",
+          "articles",
+          "videos",
+          "posts",
+          "favorites",
+          "likes",
+          "clip",
+          "collection",
+          "archive",
+          "social",
+          "web"
+        ],
+        "description": "Get back to what you saw.\n\n\"Wait, where did I see that?\"\nA post in your feed, a video in your recommendations, an article a friend sent you. Your likes and saves are scattered across apps, and when you go looking, you can't find them.\n\nMitakke keeps everything you see, from any app, in one place. The name comes from the Japanese for \"Did I see that?\"\n\nSave with the Share button\nTap Share in the app you're using and choose Mitakke. You save without leaving the app. It works in any app that can share a link, including X, YouTube, TikTok, Instagram, and Safari.\n\nSearch, then jump back\nSearch for any word you remember and tap the result to open the original post or page. An icon on each item shows which app it came from.\n\nSee how it connects\nThe more you save, the more you can see how the things you've seen connect, in a single picture.\n\nNothing to keep up with\nNo unread counts and no folders. Save it and forget it. When you need it, search and it's there.\n\nOnly on your iPhone\nNo account needed. What you save stays on this device and is never sent to our servers. No ads and no tracking.\n\nSaved items do not sync between devices.\nX, YouTube, TikTok, and Instagram are trademarks of their respective owners. Mitakke is not affiliated with them.",
+        "privacyPolicyUrl": "https://yjn279.github.io/mitakke/en/privacy/",
+        "supportUrl": "https://yjn279.github.io/mitakke/en/support/"
+      }
+    }
+  }
+}

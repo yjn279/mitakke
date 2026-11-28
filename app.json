@@ -1,0 +1,69 @@
+{
+  "expo": {
+    "name": "Mitakke",
+    "slug": "mitakke",
+    "scheme": "mitakke",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "platforms": [
+      "ios"
+    ],
+    "owner": "yjn279",
+    "locales": {
+      "ja": "./locales/ja.json",
+      "en": "./locales/en.json"
+    },
+    "ios": {
+      "bundleIdentifier": "com.yjn279.mitakke",
+      "appleTeamId": "54NL57R2BY",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.yjn279.mitakke"
+        ]
+      },
+      "infoPlist": {},
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyCollectedDataTypes": []
+      },
+      "icon": {
+        "light": "./assets/icon/icon-light.png",
+        "dark": "./assets/icon/icon-dark.png",
+        "tinted": "./assets/icon/icon-tinted.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-localization",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon/splash-light.png",
+          "imageWidth": 200,
+          "backgroundColor": "#FFFFFF",
+          "dark": {
+            "image": "./assets/icon/splash-dark.png",
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      "@bacons/apple-targets",
+      "./plugins/with-extension-display-names"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "85c2a7ec-971c-4f2e-9fb5-d7d268cf5c3b"
+      }
+    }
+  }
+}
