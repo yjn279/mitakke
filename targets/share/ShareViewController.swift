@@ -53,6 +53,29 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = .clear
     }
 
+    // 共有シートは、拡張の view を不透明な土台（系統の背景色）で包んで出す。土台を透明にすると、
+    // 背後の共有シートがそのまま見え、トーストだけが浮く。土台は表示のたびに作り直されることがあるため、
+    // 表示前と配置のたびに透明にする。
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        clearHostBackground()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        clearHostBackground()
+    }
+
+    private func clearHostBackground() {
+        var current: UIView? = view
+        while let ancestor = current {
+            ancestor.backgroundColor = .clear
+            ancestor.isOpaque = false
+            ancestor.layer.isOpaque = false
+            current = ancestor.superview
+        }
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         Task { @MainActor in
