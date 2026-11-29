@@ -27,7 +27,7 @@ export const ja = {
   close: '閉じる',
   about: {
     title: '情報',
-    shareHeading: '「共有」に${name}を出すには',
+    shareHeading: `「共有」に${name}を出すには`,
     steps: [
       'どのアプリでも「共有」をタップ',
       'アプリの列の右はし「その他」をタップ',

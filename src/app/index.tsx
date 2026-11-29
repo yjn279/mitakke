@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AboutSheet } from '../components/AboutSheet';
 import { DotGrid } from '../components/DotGrid';
@@ -33,6 +33,7 @@ function describe(e: unknown): string {
 }
 
 export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Item[]>([]);
   // Every saved item, regardless of the search term. The graph is built from these so that typing never relays it out.
   const [allItems, setAllItems] = useState<Item[]>([]);
@@ -179,7 +180,7 @@ export default function HomeScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: palette.paper }]}>
       <DotGrid />
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
         <View style={styles.titleRow}>
           <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
             {strings.name}
@@ -262,7 +263,7 @@ export default function HomeScreen() {
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={() => setOpenId(null)}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={items.length === 0 ? styles.emptyList : undefined}
+            contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}
             ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
             renderItem={({ item, index }) => (
               <ItemRow

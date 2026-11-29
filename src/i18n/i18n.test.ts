@@ -74,4 +74,11 @@ describe('strings', () => {
     expect(enStrings.about.title).toBe('About');
     expect(jaStrings.about.title).toBe('\u60c5\u5831');
   });
+
+  it('every text has its placeholders filled in', () => {
+    const texts = (o: unknown): string[] =>
+      typeof o === 'string' ? [o] : typeof o === 'object' && o !== null ? Object.values(o).flatMap(texts) : [];
+    for (const text of [...texts(jaStrings), ...texts(enStrings)]) expect(text).not.toContain('${');
+    expect(jaStrings.about.shareHeading).toBe(`\u300c\u5171\u6709\u300d\u306b${ja.CFBundleDisplayName}\u3092\u51fa\u3059\u306b\u306f`);
+  });
 });
