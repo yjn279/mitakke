@@ -12,14 +12,14 @@ export function cardKind(item: Pick<Item, 'thumbnail'>): 'photo' | 'memo' {
   return item.thumbnail !== '' ? 'photo' : 'memo';
 }
 
-/** The caption: the author, or the domain when there is none, then the saved date */
+/** The caption: the author, or the domain when there is none, then the saved date; `line` joins them */
 export function cardCaption(
   item: Pick<Item, 'author' | 'domain' | 'savedAt'>,
   now: number,
   lang: Lang,
-): { source: string; date: string } {
-  return {
-    source: item.author !== '' ? item.author : item.domain,
-    date: formatSavedDate(item.savedAt, now, lang),
-  };
+): { source: string; date: string; line: string } {
+  const source = item.author !== '' ? item.author : item.domain;
+  const date = formatSavedDate(item.savedAt, now, lang);
+  // With no source, the date stands alone rather than after a dangling separator
+  return { source, date, line: source !== '' ? `${source} \u00b7 ${date}` : date };
 }

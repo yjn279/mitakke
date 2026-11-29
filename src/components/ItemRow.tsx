@@ -68,7 +68,7 @@ export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete
   const remove = () => onDelete(item.id);
 
   const title = displayTitle(item);
-  const { source, date } = cardCaption(item, now, lang);
+  const { date, line } = cardCaption(item, now, lang);
   const kind = cardKind(item);
   const fetchNote = item.status === 'failed' ? strings.fetchFailed : item.status === 'retry' ? strings.fetchRetry : '';
   const label = strings.joinLabel(
@@ -119,7 +119,7 @@ export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete
                     {title}
                   </Text>
                   <Text numberOfLines={1} style={[styles.caption, { color: palette.textSecondary }]}>
-                    {`${source} \u00b7 ${date}`}
+                    {line}
                   </Text>
                   {fetchNote !== '' && (
                     <View style={styles.note}>

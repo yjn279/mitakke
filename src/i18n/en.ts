@@ -7,16 +7,16 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 export const en: typeof ja = {
   name,
-  searchPlaceholder: 'Search, or paste a URL',
+  searchPlaceholder: 'Search, or paste a link',
   save: 'Save',
   delete: 'Delete',
   noMatches: 'No matches',
-  viewList: 'List',
+  viewCards: 'Cards',
   viewConnections: 'Connections',
   fetchFailed: "Couldn't load details",
   fetchRetry: "Will try loading details again later",
   emptyShare: `In any app, tap Share and choose ${name} to keep it here.`,
-  emptyPaste: 'You can also paste a URL above to add it.',
+  emptyPaste: 'You can also paste a link above',
   onboarding: {
     pages: [
       `Saw something? Tap Share, then ${name}.`,
@@ -29,8 +29,8 @@ export const en: typeof ja = {
   close: 'Close',
   about: {
     title: 'About',
-    shareHeading: `Add ${name} to the share sheet`,
-    steps: ['Tap Share in any app.', 'Tap More at the end of the row of apps.', `Tap Edit, then add ${name}.`],
+    shareHeading: `To show ${name} in Share`,
+    steps: ['Tap Share in any app', 'Tap More at the right end of the row of apps', `Tap Edit, then + next to ${name}`],
     privacy: 'Privacy Policy',
     support: 'Support',
     version: 'Version',
@@ -43,7 +43,7 @@ export const en: typeof ja = {
     notObject: 'Not an object',
     idInvalid: 'id is not a lowercase UUID',
     urlMissing: 'url is missing',
-    urlUnreadable: 'url is not a readable URL',
+    urlUnreadable: 'url is not a readable link',
     urlNotHttp: 'url is not http or https',
     urlNoHost: 'url has no host',
     textInvalid: 'text is neither a string nor null',

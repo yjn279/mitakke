@@ -24,6 +24,7 @@ describe('cardCaption', () => {
     expect(cardCaption({ author: 'Hoshi', domain: 'x.com', savedAt }, now, 'en')).toEqual({
       source: 'Hoshi',
       date: 'Nov 28',
+      line: 'Hoshi \u00b7 Nov 28',
     });
   });
 
@@ -31,6 +32,15 @@ describe('cardCaption', () => {
     expect(cardCaption({ author: '', domain: 'x.com', savedAt }, now, 'ja')).toEqual({
       source: 'x.com',
       date: '11\u670828\u65e5',
+      line: 'x.com \u00b7 11\u670828\u65e5',
     });
+  });
+
+  it('joins the source and the date into one line', () => {
+    expect(cardCaption({ author: '', domain: 'x.com', savedAt }, now, 'en').line).toBe('x.com \u00b7 Nov 28');
+  });
+
+  it('is the date alone when there is no author or domain', () => {
+    expect(cardCaption({ author: '', domain: '', savedAt }, now, 'en').line).toBe('Nov 28');
   });
 });

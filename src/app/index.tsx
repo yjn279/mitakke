@@ -8,6 +8,7 @@ import { DotGrid } from '../components/DotGrid';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
 import { ItemRow } from '../components/ItemRow';
+import { Shadowed } from '../components/Shadowed';
 import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
@@ -17,7 +18,12 @@ import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { newId } from '../lib/uuid';
-import { fontSize, iconButtonSize, radius, spacing, palette } from '../theme';
+import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
+
+const VIEWS = [
+  { key: 'list', label: strings.viewCards },
+  { key: 'graph', label: strings.viewConnections },
+] as const;
 
 /** How long after opening a page further opens are ignored, in milliseconds */
 const OPEN_COOLDOWN_MS = 1500;
@@ -174,45 +180,67 @@ export default function HomeScreen() {
     <View style={[styles.screen, { backgroundColor: palette.paper }]}>
       <DotGrid />
       <SafeAreaView style={styles.screen}>
-        <View style={styles.inputRow}>
-          <TextInput
-            value={input}
-            onChangeText={setInput}
-            onSubmitEditing={save}
-            placeholder={strings.searchPlaceholder}
-            placeholderTextColor={palette.textSecondary}
-            autoCapitalize="none"
-            autoCorrect={false}
-            clearButtonMode="while-editing"
-            returnKeyType={urlToSave ? 'done' : 'search'}
-            style={[styles.input, { backgroundColor: palette.line, color: palette.text }]}
-          />
-          {urlToSave && (
+        <View style={styles.titleRow}>
+          <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+            {strings.name}
+          </Text>
+          <Shadowed layers={shadow.paper} borderRadius={radius.pill}>
+            <View style={styles.switch}>
+              {VIEWS.map(({ key, label }) => {
+                const selected = view === key;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => setView(key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    style={[styles.switchPart, selected && { backgroundColor: palette.accent }]}>
+                    <Text style={[styles.switchLabel, { color: selected ? palette.onAccent : palette.textSecondary }]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Shadowed>
+          <Shadowed layers={shadow.paper} borderRadius={radius.pill}>
             <Pressable
-              onPress={save}
+              onPress={() => setAboutOpen(true)}
               accessibilityRole="button"
-              style={[styles.saveButton, { backgroundColor: palette.accent }]}>
-              <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
+              accessibilityLabel={strings.about.title}
+              hitSlop={spacing.medium}
+              style={styles.info}>
+              <SymbolView name="info.circle" size={22} tintColor={palette.text} />
             </Pressable>
+          </Shadowed>
+        </View>
+        <View style={styles.inputRow}>
+          <View style={styles.fieldWrap}>
+            <Shadowed layers={shadow.paper} borderRadius={radius.pill}>
+              <View style={styles.field}>
+                <SymbolView name="magnifyingglass" size={18} tintColor={palette.textSecondary} />
+                <TextInput
+                  value={input}
+                  onChangeText={setInput}
+                  onSubmitEditing={save}
+                  placeholder={strings.searchPlaceholder}
+                  placeholderTextColor={palette.textSecondary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  clearButtonMode="while-editing"
+                  returnKeyType={urlToSave ? 'done' : 'search'}
+                  style={[styles.input, { color: palette.text }]}
+                />
+              </View>
+            </Shadowed>
+          </View>
+          {urlToSave && (
+            <Shadowed layers={shadow.paper} borderRadius={radius.pill} backgroundColor={palette.accent}>
+              <Pressable onPress={save} accessibilityRole="button" style={styles.saveButton}>
+                <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
+              </Pressable>
+            </Shadowed>
           )}
-          <Pressable
-            onPress={() => setView(view === 'list' ? 'graph' : 'list')}
-            accessibilityRole="button"
-            accessibilityLabel={view === 'list' ? strings.viewConnections : strings.viewList}
-            style={styles.iconButton}>
-            <SymbolView
-              name={view === 'list' ? 'point.3.connected.trianglepath.dotted' : 'list.bullet'}
-              size={22}
-              tintColor={palette.textSecondary}
-            />
-          </Pressable>
-          <Pressable
-            onPress={() => setAboutOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={strings.about.title}
-            style={styles.iconButton}>
-            <SymbolView name="info.circle" size={22} tintColor={palette.textSecondary} />
-          </Pressable>
         </View>
         <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
         {listErrors(errors).map(({ key, message }) => (
@@ -256,27 +284,45 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.medium,
+    height: layout.titleRowHeight,
+    marginTop: spacing.medium,
+    paddingLeft: layout.titleMargin,
+    paddingRight: layout.fieldMargin,
+  },
+  name: { flex: 1, fontFamily: font.round, fontSize: fontSize.appName, letterSpacing: 0.56 },
+  switch: { flexDirection: 'row', gap: 2, padding: 3 },
+  switchPart: { height: 30, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.pill },
+  switchLabel: { fontSize: fontSize.switch, fontWeight: '700' },
+  info: { width: layout.infoButton, height: layout.infoButton, alignItems: 'center', justifyContent: 'center' },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.medium,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.medium,
+    marginHorizontal: layout.fieldMargin,
+    marginTop: spacing.medium,
+    marginBottom: spacing.medium,
   },
-  input: {
-    flex: 1,
-    fontSize: fontSize.photoTitle,
-    borderRadius: radius.memo,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.medium + spacing.small,
+  fieldWrap: { flex: 1 },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: layout.fieldHeight,
+    paddingLeft: 18,
+    paddingRight: 14,
   },
+  input: { flex: 1, height: layout.fieldHeight, fontFamily: font.round, fontSize: fontSize.field },
   saveButton: {
-    borderRadius: radius.memo,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.medium + spacing.small,
+    height: layout.fieldHeight,
+    paddingHorizontal: spacing.xlarge,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  iconButton: { width: iconButtonSize, height: iconButtonSize, alignItems: 'center', justifyContent: 'center' },
-  saveLabel: { fontSize: fontSize.photoTitle, fontWeight: '600' },
+  saveLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
   emptyList: { flexGrow: 1 },
-  error: { fontSize: fontSize.caption, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
+  error: { fontSize: fontSize.caption, paddingHorizontal: layout.fieldMargin, paddingBottom: spacing.medium },
 });
