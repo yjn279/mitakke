@@ -4,6 +4,7 @@ import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, Vi
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AboutSheet } from '../components/AboutSheet';
+import { DotGrid } from '../components/DotGrid';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
 import { ItemRow } from '../components/ItemRow';
@@ -170,82 +171,86 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: palette.paper }]}>
-      <View style={styles.inputRow}>
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          onSubmitEditing={save}
-          placeholder={strings.searchPlaceholder}
-          placeholderTextColor={palette.textSecondary}
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          returnKeyType={urlToSave ? 'done' : 'search'}
-          style={[styles.input, { backgroundColor: palette.line, color: palette.text }]}
-        />
-        {urlToSave && (
-          <Pressable
-            onPress={save}
-            accessibilityRole="button"
-            style={[styles.saveButton, { backgroundColor: palette.accent }]}>
-            <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
-          </Pressable>
-        )}
-        <Pressable
-          onPress={() => setView(view === 'list' ? 'graph' : 'list')}
-          accessibilityRole="button"
-          accessibilityLabel={view === 'list' ? strings.viewConnections : strings.viewList}
-          style={styles.iconButton}>
-          <SymbolView
-            name={view === 'list' ? 'point.3.connected.trianglepath.dotted' : 'list.bullet'}
-            size={22}
-            tintColor={palette.textSecondary}
+    <View style={[styles.screen, { backgroundColor: palette.paper }]}>
+      <DotGrid />
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.inputRow}>
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            onSubmitEditing={save}
+            placeholder={strings.searchPlaceholder}
+            placeholderTextColor={palette.textSecondary}
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            returnKeyType={urlToSave ? 'done' : 'search'}
+            style={[styles.input, { backgroundColor: palette.line, color: palette.text }]}
           />
-        </Pressable>
-        <Pressable
-          onPress={() => setAboutOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={strings.about.title}
-          style={styles.iconButton}>
-          <SymbolView name="info.circle" size={22} tintColor={palette.textSecondary} />
-        </Pressable>
-      </View>
-      <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {listErrors(errors).map(({ key, message }) => (
-        <Text key={key} style={[styles.error, { color: palette.danger }]}>
-          {message}
-        </Text>
-      ))}
-      {view === 'graph' ? (
-        loaded && allItems.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
-        )
-      ) : (
-        <FlatList
-          data={items}
-          extraData={openId}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          onScrollBeginDrag={() => setOpenId(null)}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={items.length === 0 ? styles.emptyList : undefined}
-          ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
-          renderItem={({ item }) => (
-            <ItemRow
-              item={item}
-              now={now}
-              open={openId === item.id}
-              onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
-              onOpen={open}
-              onDelete={remove}
-            />
+          {urlToSave && (
+            <Pressable
+              onPress={save}
+              accessibilityRole="button"
+              style={[styles.saveButton, { backgroundColor: palette.accent }]}>
+              <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
+            </Pressable>
           )}
-        />
-      )}
-    </SafeAreaView>
+          <Pressable
+            onPress={() => setView(view === 'list' ? 'graph' : 'list')}
+            accessibilityRole="button"
+            accessibilityLabel={view === 'list' ? strings.viewConnections : strings.viewList}
+            style={styles.iconButton}>
+            <SymbolView
+              name={view === 'list' ? 'point.3.connected.trianglepath.dotted' : 'list.bullet'}
+              size={22}
+              tintColor={palette.textSecondary}
+            />
+          </Pressable>
+          <Pressable
+            onPress={() => setAboutOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.about.title}
+            style={styles.iconButton}>
+            <SymbolView name="info.circle" size={22} tintColor={palette.textSecondary} />
+          </Pressable>
+        </View>
+        <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
+        {listErrors(errors).map(({ key, message }) => (
+          <Text key={key} style={[styles.error, { color: palette.danger }]}>
+            {message}
+          </Text>
+        ))}
+        {view === 'graph' ? (
+          loaded && allItems.length === 0 ? (
+            <EmptyState />
+          ) : (
+            <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
+          )
+        ) : (
+          <FlatList
+            data={items}
+            extraData={openId}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={() => setOpenId(null)}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={items.length === 0 ? styles.emptyList : undefined}
+            ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
+            renderItem={({ item, index }) => (
+              <ItemRow
+                item={item}
+                index={index}
+                now={now}
+                open={openId === item.id}
+                onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
+                onOpen={open}
+                onDelete={remove}
+              />
+            )}
+          />
+        )}
+      </SafeAreaView>
+    </View>
   );
 }
 

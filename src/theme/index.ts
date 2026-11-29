@@ -122,8 +122,5 @@ export const layout = {
 /** Edge length of an icon button (the minimum touch target) */
 export const iconButtonSize = 44;
 
-/** Thumbnail edge of a list row */
-export const thumbnailSize = 72;
-
 /** Thumbnail edge of the card shown over the graph */
 export const cardThumbnailSize = 56;
