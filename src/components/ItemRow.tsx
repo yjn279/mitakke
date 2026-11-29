@@ -19,7 +19,6 @@ const ACTION_WIDTH = 88;
 /** How far past the action the row may be dragged */
 const OVERSCROLL = 1.4;
 const SLIDE_MS = 200;
-const REMOVE_MS = 220;
 
 type Props = {
   item: Item;
@@ -37,8 +36,6 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
   const palette = usePalette();
   const x = useSharedValue(0);
   const startX = useSharedValue(0);
-  const progress = useSharedValue(1);
-  const measuredHeight = useSharedValue(0);
 
   useEffect(() => {
     x.set(withTiming(open ? -ACTION_WIDTH : 0, { duration: SLIDE_MS }));
@@ -61,17 +58,9 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
   });
 
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
-  const collapse = useAnimatedStyle(() =>
-    progress.get() === 1 ? {} : { height: measuredHeight.get() * progress.get(), opacity: progress.get() },
-  );
 
-  const remove = () => {
-    progress.set(
-      withTiming(0, { duration: REMOVE_MS }, (finished) => {
-        if (finished) scheduleOnRN(onDelete, item.id);
-      }),
-    );
-  };
+  // Deleting must not wait for an animation: the list can be unmounted at any moment.
+  const remove = () => onDelete(item.id);
 
   const title = displayTitle(item);
   const date = formatSavedDate(item.savedAt, now, lang);
@@ -83,7 +72,7 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
   );
 
   return (
-    <Animated.View style={[styles.container, collapse]}>
+    <Animated.View style={[styles.container]}>
       <View
         style={[styles.actionLayer, { backgroundColor: palette.destructive }]}
         accessibilityElementsHidden
@@ -94,10 +83,7 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
       </View>
       <GestureDetector gesture={pan}>
         <Animated.View
-          style={[{ backgroundColor: palette.background }, slide]}
-          onLayout={(event) => {
-            if (progress.get() === 1) measuredHeight.set(event.nativeEvent.layout.height);
-          }}>
+          style={[{ backgroundColor: palette.background }, slide]}>
           <Pressable
             onPress={() => (open ? onOpenChange(false) : onOpen(item.url))}
             accessibilityRole="button"
