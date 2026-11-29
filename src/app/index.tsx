@@ -1,6 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AboutSheet } from '../components/AboutSheet';
@@ -256,27 +257,34 @@ export default function HomeScreen() {
             <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
           )
         ) : (
-          <FlatList
-            data={items}
-            extraData={openId}
-            keyboardDismissMode="on-drag"
-            keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={() => setOpenId(null)}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}
-            ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
-            renderItem={({ item, index }) => (
-              <ItemRow
-                item={item}
-                index={index}
-                now={now}
-                open={openId === item.id}
-                onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
-                onOpen={open}
-                onDelete={remove}
-              />
-            )}
-          />
+          <View style={styles.screen}>
+            <FlatList
+              data={items}
+              extraData={openId}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
+              onScrollBeginDrag={() => setOpenId(null)}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}
+              ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
+              renderItem={({ item, index }) => (
+                <ItemRow
+                  item={item}
+                  index={index}
+                  now={now}
+                  open={openId === item.id}
+                  onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
+                  onOpen={open}
+                  onDelete={remove}
+                />
+              )}
+            />
+            <LinearGradient
+              colors={[palette.paper, `${palette.paper}00`]}
+              pointerEvents="none"
+              style={styles.fade}
+            />
+          </View>
         )}
       </SafeAreaView>
     </View>
@@ -324,6 +332,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
+  fade: { position: 'absolute', top: 0, left: 0, right: 0, height: 20 },
   emptyList: { flexGrow: 1 },
   error: { fontSize: fontSize.caption, paddingHorizontal: layout.fieldMargin, paddingBottom: spacing.medium },
 });
