@@ -1,71 +1,129 @@
-import { useColorScheme } from 'react-native';
-
 import type { Platform } from '../lib/url';
 
-const palettes = {
-  light: {
-    background: '#FFFFFF',
-    surface: '#F4F4F6',
-    sheet: '#FFFFFF',
-    sheetRow: '#F4F4F6',
-    text: '#111114',
-    textSecondary: '#6B6B76',
-    separator: '#E4E4E8',
-    accent: '#0A5CFF',
-    onAccent: '#FFFFFF',
-    error: '#C62828',
-    destructive: '#E5484D',
-    onDestructive: '#FFFFFF',
-    graphEdge: '#C8C9D2',
-    graphNode: {
-      youtube: '#C4585C',
-      x: '#5B6F8F',
-      tiktok: '#2F9A9A',
-      instagram: '#A064AD',
-      web: '#6F9B68',
-    } satisfies Record<Platform, string>,
-  },
-  dark: {
-    background: '#000000',
-    surface: '#161618',
-    sheet: '#1C1C1E',
-    sheetRow: '#2C2C2E',
-    text: '#F5F5F7',
-    textSecondary: '#9A9AA5',
-    separator: '#2A2A2E',
-    accent: '#4C8DFF',
-    onAccent: '#000000',
-    error: '#FF6B6B',
-    destructive: '#E5484D',
-    onDestructive: '#FFFFFF',
-    graphEdge: '#3C3C46',
-    graphNode: {
-      youtube: '#E0787B',
-      x: '#8FA6C8',
-      tiktok: '#54C0BE',
-      instagram: '#C792D3',
-      web: '#8FBF86',
-    } satisfies Record<Platform, string>,
-  },
+/** The only colour set: a white paper with a few coloured stickers on it */
+export const palette = {
+  paper: '#FFFFFF',
+  /** Dots of the grid behind the home screen */
+  grid: '#E8E6EF',
+  text: '#2B2540',
+  textSecondary: '#918A9E',
+  /** Thin dividers, empty progress, field and sample backgrounds */
+  line: '#E8E6EF',
+  /** Grey circles and bars inside tutorial samples */
+  mock: '#DCD8E3',
+  /** Sheet backdrop, dashed empty frames, the clear-input button, graph edges */
+  muted: '#CFCBD9',
+  accent: '#FFDD6B',
+  onAccent: '#2B2540',
+  /** Errors and deleting (4.96:1 on white) */
+  danger: '#D7263D',
+  onDanger: '#FFFFFF',
+  scrim: 'rgba(43, 37, 64, .74)',
+  /** The green + of the share sheet samples */
+  mockGreen: '#34C759',
+  /** Used only for tags and photos' stand-ins */
+  platform: {
+    youtube: '#FF9A86',
+    x: '#8FC3FF',
+    tiktok: '#7EE0C0',
+    instagram: '#CDB3FF',
+    web: '#FFDD6B',
+  } satisfies Record<Platform, string>,
 };
 
-export type Palette = typeof palettes.light;
+type Shadow = {
+  shadowColor: string;
+  shadowOffset: { width: number; height: number };
+  shadowOpacity: number;
+  shadowRadius: number;
+};
 
-/** Edge length of an icon button (the minimum touch target) */
-export const iconButtonSize = 44;
+const shadowOf = (y: number, blur: number, opacity: number, color = '#2B2540'): Shadow => ({
+  shadowColor: color,
+  shadowOffset: { width: 0, height: y },
+  shadowOpacity: opacity,
+  shadowRadius: blur / 2,
+});
+
+/**
+ * Each entry is a stack of layers (React Native draws one shadow per view, so nest a view per layer).
+ * `paper` is for cards, fields, buttons and panels; `label` for tags, small stickers and numbers.
+ */
+export const shadow = {
+  paper: [shadowOf(1, 2, 0.08), shadowOf(8, 22, 0.11)],
+  label: [shadowOf(2, 6, 0.16)],
+  picked: [shadowOf(6, 14, 0.25)],
+  sheet: [shadowOf(-2, 16, 0.12)],
+  guide: [shadowOf(12, 32, 0.28, '#000000')],
+};
+
+export const radius = {
+  /** Photo sticker */
+  photoSticker: 20,
+  /** Photo inside a photo sticker */
+  photo: 13,
+  /** White memo */
+  memo: 12,
+  /** Panels of the about sheet and the selected card */
+  panel: 20,
+  /** Top corners of the about sheet */
+  sheet: 36,
+  /** Sticker on the graph */
+  graphSticker: 10,
+  /** Tutorial guide card */
+  guide: 22,
+  /** Fields, buttons and tags */
+  pill: 999,
+};
+
+/** Borders, in pt */
+export const border = { photoSticker: 8, tag: 2.5, graphSticker: 3 };
+
+/** Tilt in degrees: cards repeat in order, tags and graph stickers go up to 5 */
+export const tilt = { card: [-1.2, 1.3, -0.9, 0.8, -0.6], tag: 5, graphStickerMax: 5, guideMax: 8 };
+
+/** Round for titles, headings and guides; the system font (SF / Hiragino Sans) for tags, buttons, switches and captions */
+export const font = { round: 'HiraMaruProN-W4' };
+
+export const fontSize = {
+  appName: 28,
+  photoTitle: 16,
+  memoTitle: 17,
+  caption: 12,
+  tag: 11.5,
+  guide: 18,
+  intro: 25,
+  introLong: 21,
+  done: 34,
+  button: 17,
+  sheetButton: 15,
+};
+
+export const lineHeight = { photoTitle: 1.55, memoTitle: 1.6 };
 
 export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24, xxlarge: 48 };
 
-export const radius = 12;
+/** Layout sizes of the screen */
+export const layout = {
+  /** Side margin of the card column */
+  cardMargin: 18,
+  /** Side margin of the field */
+  fieldMargin: 16,
+  cardGap: 20,
+  fieldHeight: 46,
+  buttonHeight: 54,
+  sheetButtonHeight: 46,
+  memoPadding: { top: 18, horizontal: 20, bottom: 14 },
+  /** Grid behind the home screen */
+  gridDotRadius: 1.1,
+  gridSpacing: 22,
+};
 
-export const fontSize = { small: 13, body: 16, title: 26 };
+/** Edge length of an icon button (the minimum touch target) */
+export const iconButtonSize = 44;
 
 /** Thumbnail edge of a list row */
 export const thumbnailSize = 72;
 
 /** Thumbnail edge of the card shown over the graph */
 export const cardThumbnailSize = 56;
-
-export function usePalette(): Palette {
-  return useColorScheme() === 'dark' ? palettes.dark : palettes.light;
-}

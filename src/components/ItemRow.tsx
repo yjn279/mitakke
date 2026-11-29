@@ -11,7 +11,7 @@ import { lang, strings } from '../i18n';
 import { formatSavedDate } from '../lib/date';
 import { displayTitle } from '../lib/title';
 import { thumbnailUri } from '../meta/thumbnails';
-import { fontSize, radius, spacing, thumbnailSize, usePalette } from '../theme';
+import { fontSize, radius, spacing, thumbnailSize, palette } from '../theme';
 import { PlatformIcon } from './PlatformIcon';
 
 /** Width of the Delete action revealed by swiping left */
@@ -33,7 +33,6 @@ type Props = {
 
 /** One saved item: thumbnail, title, author, platform and date. Swipe left to delete. */
 export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Props) {
-  const palette = usePalette();
   const x = useSharedValue(0);
   const startX = useSharedValue(0);
 
@@ -74,16 +73,16 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
   return (
     <Animated.View style={[styles.container]}>
       <View
-        style={[styles.actionLayer, { backgroundColor: palette.destructive }]}
+        style={[styles.actionLayer, { backgroundColor: palette.danger }]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
         <Pressable onPress={remove} style={styles.action}>
-          <Text style={[styles.actionLabel, { color: palette.onDestructive }]}>{strings.delete}</Text>
+          <Text style={[styles.actionLabel, { color: palette.onDanger }]}>{strings.delete}</Text>
         </Pressable>
       </View>
       <GestureDetector gesture={pan}>
         <Animated.View
-          style={[{ backgroundColor: palette.background }, slide]}>
+          style={[{ backgroundColor: palette.paper }, slide]}>
           <Pressable
             onPress={() => (open ? onOpenChange(false) : onOpen(item.url))}
             accessibilityRole="button"
@@ -94,7 +93,7 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
             }}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <View
-              style={[styles.thumbnail, { backgroundColor: palette.surface }]}
+              style={[styles.thumbnail, { backgroundColor: palette.line }]}
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants">
               {item.thumbnail !== '' ? (
@@ -152,7 +151,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   action: { width: ACTION_WIDTH, height: '100%', alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { fontSize: fontSize.body, fontWeight: '600' },
+  actionLabel: { fontSize: fontSize.photoTitle, fontWeight: '600' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -164,14 +163,14 @@ const styles = StyleSheet.create({
   thumbnail: {
     width: thumbnailSize,
     height: thumbnailSize,
-    borderRadius: radius,
+    borderRadius: radius.memo,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: { flex: 1, gap: spacing.small },
-  title: { fontSize: fontSize.body, lineHeight: 22, fontWeight: '600' },
+  title: { fontSize: fontSize.photoTitle, lineHeight: 22, fontWeight: '600' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium },
-  metaText: { fontSize: fontSize.small },
+  metaText: { fontSize: fontSize.caption },
   author: { flexShrink: 1 },
 });

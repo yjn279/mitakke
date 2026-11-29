@@ -50,7 +50,7 @@ import {
 import { chooseLabels, type LabelCandidate } from '../graph/labels';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { strings } from '../i18n';
-import { usePalette } from '../theme';
+import { palette } from '../theme';
 import { ItemCard } from './ItemCard';
 import type { Laid } from './useGraphLayout';
 
@@ -164,7 +164,6 @@ type ReadyProps = Omit<Props, 'laid'> & {
  * so it never sees a state where either is missing.
  */
 function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
-  const palette = usePalette();
   // What was picked belongs to the search term it was picked under: typing a new term clears it.
   const [pickedState, setPickedState] = useState<{ id: string | null; query: string }>({ id: null, query });
   const picked = pickedState.query === query ? pickedState.id : null;
@@ -326,7 +325,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       const dimmed = isDimmed(id);
       const strength = dimmed ? DIMMED * opacity : opacity;
       const key = `${layer}:${platform}:${diameter}:${strength}`;
-      const group = groups.get(key) ?? { key, color: palette.graphNode[platform], diameter, opacity: strength, points: [] };
+      const group = groups.get(key) ?? { key, color: palette.platform[platform], diameter, opacity: strength, points: [] };
       group.points.push(vec(at.x, at.y));
       groups.set(key, group);
     };
@@ -337,7 +336,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       add('dot', node.id, node.platform, node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER, 1);
     }
     return [...groups.values()];
-  }, [laid, positions, palette, isDimmed]);
+  }, [laid, positions, isDimmed]);
 
   // Label text is made once per layout. Skia's Paragraph falls back to other system fonts per character,
   // which keeps Japanese names readable.
@@ -366,7 +365,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       );
     }
     return result;
-  }, [laid, palette.text, palette.textSecondary]);
+  }, [laid]);
 
   // Labels are chosen for the zoom the last pinch ended at: a hub gets its label when there is room for it, so
   // zooming in shows more. Panning does not change the choice.
@@ -415,14 +414,14 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
           accessibilityLabel={strings.viewConnections}>
           <Canvas style={styles.canvas}>
             <Group transform={transform}>
-              <Edges path={edgePaths.faint} color={palette.graphEdge} opacity={emphasised ? DIMMED : 1} scale={scale} />
-              <Edges path={edgePaths.strong} color={palette.graphEdge} opacity={1} scale={scale} />
+              <Edges path={edgePaths.faint} color={palette.muted} opacity={emphasised ? DIMMED : 1} scale={scale} />
+              <Edges path={edgePaths.strong} color={palette.muted} opacity={1} scale={scale} />
               {dotGroups.map((group) => (
                 <Dots key={group.key} group={group} scale={scale} />
               ))}
             </Group>
             {labels.map((label) => (
-              <LabelView key={label.id} label={label} backdrop={palette.background} scale={scale} x={tx} y={ty} />
+              <LabelView key={label.id} label={label} backdrop={palette.paper} scale={scale} x={tx} y={ty} />
             ))}
           </Canvas>
         </Animated.View>

@@ -46,7 +46,7 @@ TestFlight への提出（`eas submit -p ios --profile production`）は、`eas.
 
 ## アイコンとスプラッシュ
 
-マークは、点が線でつながる星座（グラフ画面と同じ色）。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`・`splash-dark`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `background`（ライト `#FFFFFF`、ダーク `#000000`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
+マークは、点が線でつながる星座。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `paper`（`#FFFFFF`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
 ## 共有の仕組み
 
 共有拡張（`targets/share/`、Swift）が URL を App Group `group.com.yjn279.mitakke` の `inbox/<UUID>.json` に1件1ファイルで書く。拡張は画面を持たない（`NSExtensionRequestHandling`）。保存の結果は触覚で知らせ、共有シートはそのまま閉じる。ビューコントローラの拡張だと、iOS が出す不透明な土台が閉じるときに画面を覆って滑るため。保存に失敗したときの文言は出ない。
@@ -67,11 +67,11 @@ TestFlight への提出（`eas submit -p ios --profile production`）は、`eas.
 
 状態は `pending`（取得待ち）・`ok`・`failed`・`retry`。HTTP エラー（5xx と 429 以外）、対象外の種類・大きすぎる・読めない文字コードの応答、主な取得元にタイトルが無い、サムネイルの保存の失敗のどれかで `failed` になり、一覧に「情報を取得できませんでした」と出る。通信の不通、時間切れ、HTTP 5xx・429 は `retry` になり、一覧に「情報の取得は、あとでやり直します」と出る。どちらもそれまでに取れた値は残す。取得は1件10秒で通信を中断し、同時に3件まで、本文は2MBまで（`src/meta/limits.ts`）。項目の追加のたびに `pending` を、起動時と前面に戻ったときに `pending` と `retry` を取得する。`failed` は同じ URL が再保存されたときに取り直す。サムネイルはアプリの Documents の `thumbnails/` に保存する（DB にはファイル名だけ）。
 
-DB のスキーマは `src/db/sql.ts` の1か所にあり、変えたときはアプリ（Expo Go なら Expo Go）を消して入れ直す。
+DB のスキーマは `src/db/sql.ts` の1か所にある。スキーマを変えるときは、既存の DB を開ける移行処理を書く（`CREATE TABLE IF NOT EXISTS` は既存の表の変更を黙って飛ばす）。
 
 ## 一覧
 
-各行はサムネイル（無い間はプラットフォームのアイコン、取得中は進行表示）、タイトル（無ければ共有テキスト、それも無ければドメイン）、プラットフォームのアイコン、発信者、保存日。取得に失敗した行とやり直し待ちの行は、小さく一文を添える。行を左にスワイプすると「削除」が出て、押すと項目・検索の索引・サムネイルのファイルが消える（`src/db/index.ts` の `deleteItem`）。0件のときは共有の仕方と URL の貼り付けを案内し、検索で0件のときは「見つかりませんでした」だけを出す。ライト/ダークは端末に従い、色・余白・文字サイズは `src/theme/` だけで定義する。
+各行はサムネイル（無い間はプラットフォームのアイコン、取得中は進行表示）、タイトル（無ければ共有テキスト、それも無ければドメイン）、プラットフォームのアイコン、発信者、保存日。取得に失敗した行とやり直し待ちの行は、小さく一文を添える。行を左にスワイプすると「削除」が出て、押すと項目・検索の索引・サムネイルのファイルが消える（`src/db/index.ts` の `deleteItem`）。0件のときは共有の仕方と URL の貼り付けを案内し、検索で0件のときは「見つかりませんでした」だけを出す。見た目はライトだけ（白い紙に色のシールが乗るデザイン）で、端末の外観に従わない。色・影・角丸・傾き・書体・文字サイズ・余白は `src/theme/` だけで定義する。
 
 ## つながり
 

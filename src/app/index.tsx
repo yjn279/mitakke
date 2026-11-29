@@ -16,7 +16,7 @@ import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { newId } from '../lib/uuid';
-import { fontSize, iconButtonSize, radius, spacing, usePalette } from '../theme';
+import { fontSize, iconButtonSize, radius, spacing, palette } from '../theme';
 
 /** How long after opening a page further opens are ignored, in milliseconds */
 const OPEN_COOLDOWN_MS = 1500;
@@ -26,7 +26,6 @@ function describe(e: unknown): string {
 }
 
 export default function HomeScreen() {
-  const palette = usePalette();
   const [items, setItems] = useState<Item[]>([]);
   // Every saved item, regardless of the search term. The graph is built from these so that typing never relays it out.
   const [allItems, setAllItems] = useState<Item[]>([]);
@@ -171,7 +170,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: palette.background }]}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: palette.paper }]}>
       <View style={styles.inputRow}>
         <TextInput
           value={input}
@@ -183,7 +182,7 @@ export default function HomeScreen() {
           autoCorrect={false}
           clearButtonMode="while-editing"
           returnKeyType={urlToSave ? 'done' : 'search'}
-          style={[styles.input, { backgroundColor: palette.surface, color: palette.text }]}
+          style={[styles.input, { backgroundColor: palette.line, color: palette.text }]}
         />
         {urlToSave && (
           <Pressable
@@ -214,7 +213,7 @@ export default function HomeScreen() {
       </View>
       <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
       {listErrors(errors).map(({ key, message }) => (
-        <Text key={key} style={[styles.error, { color: palette.error }]}>
+        <Text key={key} style={[styles.error, { color: palette.danger }]}>
           {message}
         </Text>
       ))}
@@ -261,18 +260,18 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontSize: fontSize.body,
-    borderRadius: radius,
+    fontSize: fontSize.photoTitle,
+    borderRadius: radius.memo,
     paddingHorizontal: spacing.large,
     paddingVertical: spacing.medium + spacing.small,
   },
   saveButton: {
-    borderRadius: radius,
+    borderRadius: radius.memo,
     paddingHorizontal: spacing.large,
     paddingVertical: spacing.medium + spacing.small,
   },
   iconButton: { width: iconButtonSize, height: iconButtonSize, alignItems: 'center', justifyContent: 'center' },
-  saveLabel: { fontSize: fontSize.body, fontWeight: '600' },
+  saveLabel: { fontSize: fontSize.photoTitle, fontWeight: '600' },
   emptyList: { flexGrow: 1 },
-  error: { fontSize: fontSize.small, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
+  error: { fontSize: fontSize.caption, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
 });
