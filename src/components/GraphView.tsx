@@ -153,13 +153,18 @@ type Props = {
   onOpen: (url: string) => void;
 };
 
+type ReadyProps = Omit<Props, 'laid'> & {
+  laid: Laid;
+  /** The measured size of the screen area */
+  size: Size;
+};
+
 /**
- * The connection graph. Drag to pan, pinch to zoom. Tap an item for its card, a hub to emphasise what it connects,
- * empty space to clear. A search term emphasises the matches. Nothing here changes the layout.
+ * The graph once both the layout and the screen size are known. Everything that reads positions lives here,
+ * so it never sees a state where either is missing.
  */
-export function GraphView({ laid, items, matched, query, onOpen }: Props) {
+function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
   const palette = usePalette();
-  const [size, setSize] = useState<Size | null>(null);
   // What was picked belongs to the search term it was picked under: typing a new term clears it.
   const [pickedState, setPickedState] = useState<{ id: string | null; query: string }>({ id: null, query });
   const picked = pickedState.query === query ? pickedState.id : null;
@@ -174,30 +179,25 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   const [zoomState, setZoomState] = useState<{ fit: Fit | null; zoom: number }>({ fit: null, zoom: 1 });
 
   // The layout is stretched to the screen's shape, and everything below uses these positions.
-  const positions = useMemo<Positions>(
-    () => (laid && size ? stretchToScreen(laid.positions, size, MARGIN) : new Map()),
-    [laid, size],
-  );
-  const fit = useMemo(() => (laid && size ? fitToScreen(positions, size, MARGIN) : null), [laid, positions, size]);
+  const positions = useMemo<Positions>(() => stretchToScreen(laid.positions, size, MARGIN), [laid, size]);
+  const fit = useMemo(() => fitToScreen(positions, size, MARGIN), [positions, size]);
   const bounds = useMemo(() => (positions.size > 0 ? boundsOf(positions) : NO_BOUNDS), [positions]);
 
-  const labelScale = fit && zoomState.fit === fit ? zoomState.zoom : (fit?.scale ?? 1);
+  const labelScale = zoomState.fit === fit ? zoomState.zoom : fit.scale;
 
   // A new layout or screen size starts from the overview. The first appearance fades in.
   useEffect(() => {
-    if (!fit) return;
     scale.set(fit.scale);
     tx.set(fit.x);
     ty.set(fit.y);
     fade.set(withTiming(1, { duration: FADE_MS }));
   }, [fit, scale, tx, ty, fade]);
 
-  const nodeById = useMemo(() => new Map(laid?.graph.nodes.map((node) => [node.id, node])), [laid]);
+  const nodeById = useMemo(() => new Map(laid.graph.nodes.map((node) => [node.id, node])), [laid]);
   const pickedNode = picked ? nodeById.get(picked) : undefined;
 
   /** The ids to show strongly. Null when everything is shown equally. */
   const emphasised = useMemo(() => {
-    if (!laid) return null;
     if (pickedNode?.kind === 'hub') return emphasiseHub(laid.graph, pickedNode.id);
     if (pickedNode) return emphasiseItems(laid.graph, new Set([pickedNode.id]));
     if (matched) return emphasiseItems(laid.graph, new Set([...matched].map(itemNodeId)));
@@ -211,7 +211,6 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
 
   // Where a touch lands
   const targets = useMemo<Target[]>(() => {
-    if (!laid) return [];
     return laid.graph.nodes.map((node) => {
       const at = positions.get(node.id)!;
       return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER) / 2 };
@@ -232,8 +231,8 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   const panStartY = useSharedValue(0);
   const pinchStart = useSharedValue({ scale: 1, x: 0, y: 0, focalX: 0, focalY: 0 });
   const pinching = useSharedValue(false);
-  const fitScale = fit?.scale ?? 1;
-  const viewSize = size ?? { width: 0, height: 0 };
+  const fitScale = fit.scale;
+  const viewSize = size;
 
   const pan = usePanGesture({
     maxPointers: 1,
@@ -308,7 +307,6 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   const edgePaths = useMemo(() => {
     const strong = Skia.PathBuilder.Make();
     const faint = Skia.PathBuilder.Make();
-    if (!laid) return { strong: strong.build(), faint: faint.build() };
     for (const edge of laid.graph.edges) {
       const source = laid.graph.nodes[edge.source].id;
       const target = laid.graph.nodes[edge.target].id;
@@ -323,7 +321,6 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   // Dots of one colour, size and strength share one draw call: halos of the hubs first, then every node.
   const dotGroups = useMemo(() => {
     const groups = new Map<string, DotGroup>();
-    if (!laid) return [];
     const add = (layer: string, id: string, platform: Hub['platform'], diameter: number, opacity: number) => {
       const at = positions.get(id)!;
       const dimmed = isDimmed(id);
@@ -360,7 +357,7 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
       return paragraph;
     };
     const result = new Map<string, SkParagraph>();
-    for (const node of laid?.graph.nodes ?? []) {
+    for (const node of laid.graph.nodes) {
       if (node.kind !== 'hub') continue;
       const isPlatform = node.hubKind === 'platform';
       result.set(
@@ -374,7 +371,6 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
   // Labels are chosen for the zoom the last pinch ended at: a hub gets its label when there is room for it, so
   // zooming in shows more. Panning does not change the choice.
   const labels = useMemo(() => {
-    if (!laid || !size) return [];
     const centerX = (bounds.minX + bounds.maxX) / 2;
     const centerY = (bounds.minY + bounds.maxY) / 2;
     const candidates: Label[] = [];
@@ -402,43 +398,56 @@ export function GraphView({ laid, items, matched, query, onOpen }: Props) {
       });
     }
     // The overview is centered on the screen, so labels there must fit its width. Zoomed in, the screen shows a part.
-    const overview = fit !== null && labelScale <= fit.scale * 1.01;
+    const overview = labelScale <= fit.scale * 1.01;
     const shown = chooseLabels(candidates, overview ? size.width : null);
     return candidates.filter((candidate) => shown.has(candidate.id));
   }, [laid, positions, size, bounds, labelScale, fit, paragraphs, isDimmed]);
+
+  const transform = useDerivedValue(() => [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }]);
+
+  return (
+    <>
+      <GestureDetector gesture={gesture}>
+        <Animated.View
+          style={[styles.canvas, fadeStyle]}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={strings.viewConnections}>
+          <Canvas style={styles.canvas}>
+            <Group transform={transform}>
+              <Edges path={edgePaths.faint} color={palette.graphEdge} opacity={emphasised ? DIMMED : 1} scale={scale} />
+              <Edges path={edgePaths.strong} color={palette.graphEdge} opacity={1} scale={scale} />
+              {dotGroups.map((group) => (
+                <Dots key={group.key} group={group} scale={scale} />
+              ))}
+            </Group>
+            {labels.map((label) => (
+              <LabelView key={label.id} label={label} backdrop={palette.background} scale={scale} x={tx} y={ty} />
+            ))}
+          </Canvas>
+        </Animated.View>
+      </GestureDetector>
+      {cardItem && <ItemCard key={cardItem.id} item={cardItem} onOpen={onOpen} />}
+    </>
+  );
+}
+
+/**
+ * The connection graph. Drag to pan, pinch to zoom. Tap an item for its card, a hub to emphasise what it connects,
+ * empty space to clear. A search term emphasises the matches. Nothing here changes the layout.
+ * This measures the screen area and shows the graph only when the layout and the size are both there.
+ */
+export function GraphView({ laid, ...rest }: Props) {
+  const [size, setSize] = useState<Size | null>(null);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     setSize((current) => (current && current.width === width && current.height === height ? current : { width, height }));
   };
 
-  const transform = useDerivedValue(() => [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }]);
-
   return (
     <View style={styles.container} onLayout={onLayout}>
-      {laid && fit && size && (
-        <GestureDetector gesture={gesture}>
-          <Animated.View
-            style={[styles.canvas, fadeStyle]}
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={strings.viewConnections}>
-            <Canvas style={styles.canvas}>
-              <Group transform={transform}>
-                <Edges path={edgePaths.faint} color={palette.graphEdge} opacity={emphasised ? DIMMED : 1} scale={scale} />
-                <Edges path={edgePaths.strong} color={palette.graphEdge} opacity={1} scale={scale} />
-                {dotGroups.map((group) => (
-                  <Dots key={group.key} group={group} scale={scale} />
-                ))}
-              </Group>
-              {labels.map((label) => (
-                <LabelView key={label.id} label={label} backdrop={palette.background} scale={scale} x={tx} y={ty} />
-              ))}
-            </Canvas>
-          </Animated.View>
-        </GestureDetector>
-      )}
-      {cardItem && <ItemCard key={cardItem.id} item={cardItem} onOpen={onOpen} />}
+      {laid && size && <ReadyGraph laid={laid} size={size} {...rest} />}
     </View>
   );
 }
