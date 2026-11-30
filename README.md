@@ -106,7 +106,7 @@ kv（`expo-sqlite/kv-store`）の `onboarded` が `'1'` でないときだけ、
 
 ストアの掲載情報は `store.config.json`（EAS Metadata。`eas metadata:lint` で検証）。名前は日本語「のりしろ - 記憶が、つながる」、英語（米国）「Norishiro」（サブタイトル "Your memories, connected."）で、App Store Connect で確保した名前と同じ。「ブックマーク」/ "bookmark" は名前に入れずキーワードに置く。審査用の連絡先は公開リポジトリに置かない。
 
-スクリーンショットは `store/apple/screenshot/<ja|en-US>/<APP_IPHONE_67|APP_IPHONE_61>/01.png` から4枚ずつ置き、ローカルの Release ビルドを iPhone 17 Pro Max（6.9 インチ）と 6.3 インチの機種で撮影して作る。
+スクリーンショットは `store/apple/screenshot/<ja|en-US>/<APP_IPHONE_67|APP_IPHONE_61>/01.png` から4枚ずつ置き、ローカルの Release ビルドを iPhone 17 Pro だけで撮影して作る。`APP_IPHONE_61` は撮影した 1206×2622 の画像をそのまま、`APP_IPHONE_67` はそれを 1320×2868 に拡大した画像を置く。
 
 プライバシーマニフェストは、本体を `app.json` の `ios.privacyManifests`（追跡なし・収集なし）から prebuild が作り、ライブラリが使う API の申告は pod install のときの集約が足す。共有拡張は理由の申告が必要な API を使わないので、独自のマニフェストを持たない。
 

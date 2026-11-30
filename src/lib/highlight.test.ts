@@ -23,7 +23,7 @@ describe('matchRanges', () => {
   });
 
   it('finds Japanese', () => {
-    expect(matchRanges('家の望遠鏡で、土星の環', '土星')).toEqual([{ start: 7, end: 9 }]);
+    expect(matchRanges('\u5bb6\u306e\u671b\u9060\u93e1\u3067\u3001\u571f\u661f\u306e\u74b0', '\u571f\u661f')).toEqual([{ start: 7, end: 9 }]);
   });
 
   it('treats regular expression characters as plain characters', () => {
