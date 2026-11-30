@@ -26,7 +26,7 @@ import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
 import { filterBySite, resolveSite, siteOptions } from '../lib/siteFilter';
 import { sortItems, type SortOrder } from '../lib/sort';
 import { newId } from '../lib/uuid';
-import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
+import { border, font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
 
 const VIEWS = [
   { key: 'list', label: strings.viewCards },
@@ -84,6 +84,7 @@ export default function HomeScreen() {
   const [input, setInput] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   // A URL is something to save; anything else is a search term.
   const urlToSave = urlFromInput(input);
@@ -257,16 +258,33 @@ export default function HomeScreen() {
                 <SymbolView name="magnifyingglass" size={18} tintColor={palette.textSecondary} />
                 <TextInput
                   value={input}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
                   onChangeText={setInput}
                   onSubmitEditing={save}
                   placeholder={strings.searchPlaceholder}
                   placeholderTextColor={palette.textSecondary}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  clearButtonMode="while-editing"
                   returnKeyType={urlToSave ? 'done' : 'search'}
                   style={[styles.input, { color: palette.text }]}
                 />
+                {input !== '' && (
+                  <Pressable
+                    onPress={() => setInput('')}
+                    accessibilityRole="button"
+                    accessibilityLabel={strings.clear}
+                    hitSlop={spacing.medium}
+                    style={[styles.clear, { backgroundColor: palette.muted }]}>
+                    <SymbolView name="xmark" size={11} weight="heavy" tintColor={palette.paper} />
+                  </Pressable>
+                )}
+                {focused && (
+                  <View
+                    pointerEvents="none"
+                    style={[styles.focusRing, { borderColor: palette.accent }]}
+                  />
+                )}
               </View>
             </Shadowed>
           </View>
@@ -278,6 +296,9 @@ export default function HomeScreen() {
             </Shadowed>
           )}
         </View>
+        {searchTerm.trim() !== '' && items.length > 0 && (
+          <Text style={[styles.count, { color: palette.textSecondary }]}>{strings.searchCount(items.length)}</Text>
+        )}
         <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
         {listErrors(errors).map(({ key, message }) => (
           <Text key={key} style={[styles.error, { color: palette.danger }]}>
@@ -301,6 +322,7 @@ export default function HomeScreen() {
                 <ItemColumns
                   items={items}
                   now={now}
+                  query={searchTerm}
                   onOpen={open}
                   onDelete={remove}
                 />
@@ -354,6 +376,14 @@ const styles = StyleSheet.create({
     paddingRight: 14,
   },
   input: { flex: 1, height: layout.fieldHeight, fontFamily: font.round, fontSize: fontSize.field },
+  clear: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  focusRing: { ...StyleSheet.absoluteFill, borderWidth: border.focus, borderRadius: radius.pill },
+  count: {
+    fontSize: fontSize.switch,
+    fontWeight: '700',
+    paddingHorizontal: layout.titleMargin,
+    paddingBottom: spacing.medium,
+  },
   saveButton: {
     height: layout.fieldHeight,
     paddingHorizontal: spacing.xlarge,

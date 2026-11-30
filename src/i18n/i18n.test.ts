@@ -94,6 +94,18 @@ describe('strings', () => {
     });
   });
 
+  it('the search count and the clear button have their texts', () => {
+    expect(jaStrings.searchCount(1)).toBe('1\u4ef6');
+    expect(jaStrings.searchCount(3)).toBe('3\u4ef6');
+    expect(enStrings.searchCount(1)).toBe('1 result');
+    expect(enStrings.searchCount(0)).toBe('0 results');
+    expect(enStrings.searchCount(3)).toBe('3 results');
+    expect(jaStrings.clear).toBe('\u5165\u529b\u3092\u6d88\u3059');
+    expect(enStrings.clear).toBe('Clear');
+    expect(jaStrings.noMatches).toBe('\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f');
+    expect(enStrings.noMatches).toBe('No matches');
+  });
+
   it('the entrances to the tutorial have their texts', () => {
     expect(jaStrings.emptyHowTo).toBe('\u3084\u308a\u65b9\u3092\u898b\u308b\uff08\u7d0430\u79d2\uff09');
     expect(enStrings.emptyHowTo).toBe('See how (30 sec)');

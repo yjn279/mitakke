@@ -4,6 +4,7 @@ import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { Item } from '../db';
 import { lang, strings } from '../i18n';
+import { highlightSegments } from '../lib/highlight';
 import { cardCaption, cardFetchNote, cardTilt, type CardLook } from '../lib/card';
 import { siteLabel } from '../lib/site';
 import { displayTitle } from '../lib/title';
@@ -20,12 +21,14 @@ type Props = {
   look: CardLook;
   /** The device's current time, for the date */
   now: number;
+  /** The search term; where it occurs in the title, the title is marked */
+  query: string;
   onOpen: (url: string) => void;
   onDelete: (id: string) => void;
 };
 
 /** One saved item as a card, filling the width of its column: a photo sticker with a thumbnail, otherwise a white memo. Press and hold to choose Delete. */
-export function ItemRow({ item, index, look, now, onOpen, onDelete }: Props) {
+export function ItemRow({ item, index, look, now, query, onOpen, onDelete }: Props) {
   // Choosing Delete removes the item at once.
   const remove = () => onDelete(item.id);
   const confirmRemove = () =>
@@ -81,7 +84,11 @@ export function ItemRow({ item, index, look, now, onOpen, onDelete }: Props) {
               <Text
                 numberOfLines={layout.titleLines[kind]}
                 style={[kind === 'photo' ? styles.photoTitle : styles.memoTitle, { color: palette.text }]}>
-                {title}
+                {highlightSegments(title, query).map(({ text, match }, i) => (
+                  <Text key={i} style={match ? { backgroundColor: palette.accent } : undefined}>
+                    {text}
+                  </Text>
+                ))}
               </Text>
               <View style={styles.captionRow}>
                 {source !== '' && (

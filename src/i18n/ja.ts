@@ -16,6 +16,8 @@ export const ja = {
   sortOldest: '古い順',
   sortTitle: 'タイトル順',
   noMatches: '見つかりませんでした',
+  searchCount: (n: number) => `${n}件`,
+  clear: '入力を消す',
   viewCards: 'カード',
   viewConnections: 'つながり',
   fetchFailed: '情報を取得できませんでした',

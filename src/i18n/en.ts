@@ -18,6 +18,8 @@ export const en: typeof ja = {
   sortOldest: 'Oldest first',
   sortTitle: 'By title',
   noMatches: 'No matches',
+  searchCount: (n) => (n === 1 ? '1 result' : `${n} results`),
+  clear: 'Clear',
   viewCards: 'Cards',
   viewConnections: 'Connections',
   fetchFailed: "Couldn't load details",
