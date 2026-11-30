@@ -100,7 +100,7 @@ kv（`expo-sqlite/kv-store`）の `onboarded` が `'1'` でないときだけ、
 
 公開ページは GitHub Pages で `docs/` から配信する素の HTML（`docs/.nojekyll`）。日本語は `docs/privacy/`・`docs/support/`、英語は `docs/en/privacy/`・`docs/en/support/`（アプリの情報シートが開く URL と同じ、`src/lib/links.ts`）。プライバシーポリシーの記載はアプリの動作（端末内だけに保存、ページ提供元への直接の取得だけが外への通信）に合わせる。動作を変えたら一緒に直す。
 
-ストアの掲載情報は `store.config.json`（EAS Metadata。`eas metadata:lint` で検証）。審査用の連絡先は公開リポジトリに置かない。
+ストアの掲載情報は `store.config.json`（EAS Metadata。`eas metadata:lint` で検証）。名前は日本語「のりしろ - 記憶が、つながる」、英語（米国）「Norishiro」（サブタイトル "Your memories, connected."）で、App Store Connect で確保した名前と同じ。「ブックマーク」/ "bookmark" は名前に入れずキーワードに置く。審査用の連絡先は公開リポジトリに置かない。
 
 スクリーンショットは `store/apple/screenshot/<ja|en-US>/<APP_IPHONE_67|APP_IPHONE_61>/01.png` から4枚ずつ置き、シミュレータ用ビルドを iPhone 17 Pro Max（6.9 インチ）と 6.3 インチの機種で撮影して作る。
 

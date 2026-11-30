@@ -32,6 +32,22 @@ describe('store.config.json', () => {
     expect(info['en-US'].supportUrl).toBe(pagesFor('en').support);
   });
 
+  it('uses the planned names, tagline and keywords', () => {
+    expect(info.ja.title).toBe('\u306e\u308a\u3057\u308d - \u8a18\u61b6\u304c\u3001\u3064\u306a\u304c\u308b');
+    expect(info['en-US'].title).toBe('Norishiro');
+    expect(info['en-US'].subtitle).toBe('Your memories, connected.');
+    expect(info.ja.keywords).toContain('\u30d6\u30c3\u30af\u30de\u30fc\u30af');
+    expect(info['en-US'].keywords).toContain('bookmark');
+  });
+
+  it.each(Object.keys(info))('%s keywords do not repeat words of the name or subtitle', (locale) => {
+    const entry = info[locale] as { title: string; subtitle: string; keywords: string[] };
+    const text = `${entry.title} ${entry.subtitle}`.toLowerCase();
+    for (const word of entry.keywords.flatMap((k) => k.toLowerCase().split(' '))) {
+      expect(text).not.toContain(word);
+    }
+  });
+
   it('holds no reviewer contact details', () => {
     expect(store.apple.review).toBeUndefined();
   });
