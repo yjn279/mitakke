@@ -81,7 +81,7 @@ export const radius = {
 };
 
 /** Borders, in pt */
-export const border = { photoSticker: 8, tag: 2.5, graphSticker: 3 };
+export const border = { photoSticker: 8, tag: 2.5, graphSticker: 3, focus: 3 };
 
 /** Tilt in degrees: cards repeat in order, tags and graph stickers go up to 5 */
 export const tilt = { card: [-1.2, 1.3, -0.9, 0.8, -0.6], tag: 5, graphStickerMax: 5, guideMax: 8 };
@@ -133,6 +133,10 @@ export const layout = {
   /** Grid behind the home screen */
   gridDotRadius: 1.1,
   gridSpacing: 22,
+  /** Numbered badge of a step in the about sheet */
+  stepBadge: 26,
+  /** Height of a row of links in the about sheet */
+  linkRowHeight: 56,
 };
 
 /** Edge length of an icon button (the minimum touch target) */

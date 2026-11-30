@@ -26,7 +26,7 @@ import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
 import { filterBySite, resolveSite, siteOptions } from '../lib/siteFilter';
 import { sortItems, type SortOrder } from '../lib/sort';
 import { newId } from '../lib/uuid';
-import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
+import { border, font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
 
 const VIEWS = [
   { key: 'list', label: strings.viewCards },
@@ -84,6 +84,7 @@ export default function HomeScreen() {
   const [input, setInput] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   // A URL is something to save; anything else is a search term.
   const urlToSave = urlFromInput(input);
@@ -257,16 +258,33 @@ export default function HomeScreen() {
                 <SymbolView name="magnifyingglass" size={18} tintColor={palette.textSecondary} />
                 <TextInput
                   value={input}
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
                   onChangeText={setInput}
                   onSubmitEditing={save}
                   placeholder={strings.searchPlaceholder}
                   placeholderTextColor={palette.textSecondary}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  clearButtonMode="while-editing"
                   returnKeyType={urlToSave ? 'done' : 'search'}
                   style={[styles.input, { color: palette.text }]}
                 />
+                {input !== '' && (
+                  <Pressable
+                    onPress={() => setInput('')}
+                    accessibilityRole="button"
+                    accessibilityLabel={strings.clear}
+                    hitSlop={spacing.medium}
+                    style={[styles.clear, { backgroundColor: palette.muted }]}>
+                    <SymbolView name="xmark" size={11} weight="heavy" tintColor={palette.paper} />
+                  </Pressable>
+                )}
+                {focused && (
+                  <View
+                    pointerEvents="none"
+                    style={[styles.focusRing, { borderColor: palette.accent }]}
+                  />
+                )}
               </View>
             </Shadowed>
           </View>
@@ -278,6 +296,9 @@ export default function HomeScreen() {
             </Shadowed>
           )}
         </View>
+        {searchTerm.trim() !== '' && items.length > 0 && (
+          <Text style={[styles.count, { color: palette.textSecondary }]}>{strings.searchCount(items.length)}</Text>
+        )}
         <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
         {listErrors(errors).map(({ key, message }) => (
           <Text key={key} style={[styles.error, { color: palette.danger }]}>
@@ -285,14 +306,13 @@ export default function HomeScreen() {
           </Text>
         ))}
         {sites.length > 0 && <SiteFilter options={sites} selected={site} onSelect={setChosenSite} order={order} onOrder={setOrder} />}
-        {view === 'graph' ? (
-          loaded && allItems.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
-          )
-        ) : (
-          <View style={styles.screen}>
+        <View style={styles.screen}>
+          {/* The list stays mounted while the graph is shown, so that it keeps its scroll position. */}
+          <View
+            style={[styles.screen, view === 'graph' && styles.hidden]}
+            pointerEvents={view === 'graph' ? 'none' : 'auto'}
+            accessibilityElementsHidden={view === 'graph'}
+            importantForAccessibility={view === 'graph' ? 'no-hide-descendants' : 'auto'}>
             <ScrollView
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
@@ -301,6 +321,7 @@ export default function HomeScreen() {
                 <ItemColumns
                   items={items}
                   now={now}
+                  query={searchTerm}
                   onOpen={open}
                   onDelete={remove}
                 />
@@ -314,7 +335,15 @@ export default function HomeScreen() {
               style={styles.fade}
             />
           </View>
-        )}
+          {view === 'graph' &&
+            (loaded && allItems.length === 0 ? (
+              <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
+                <EmptyState />
+              </View>
+            ) : (
+              <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
+            ))}
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -354,6 +383,14 @@ const styles = StyleSheet.create({
     paddingRight: 14,
   },
   input: { flex: 1, height: layout.fieldHeight, fontFamily: font.round, fontSize: fontSize.field },
+  clear: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  focusRing: { ...StyleSheet.absoluteFill, borderWidth: border.focus, borderRadius: radius.pill },
+  count: {
+    fontSize: fontSize.switch,
+    fontWeight: '700',
+    paddingHorizontal: layout.titleMargin,
+    paddingBottom: spacing.medium,
+  },
   saveButton: {
     height: layout.fieldHeight,
     paddingHorizontal: spacing.xlarge,
@@ -362,6 +399,7 @@ const styles = StyleSheet.create({
   },
   saveLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
   fade: { position: 'absolute', top: 0, left: 0, right: 0, height: 20 },
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0 },
   emptyList: { flexGrow: 1 },
   error: { fontSize: fontSize.caption, paddingHorizontal: layout.fieldMargin, paddingBottom: spacing.medium },
 });

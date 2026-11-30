@@ -94,6 +94,18 @@ describe('buildGraph', () => {
     expect(buildGraph([...items].reverse())).toEqual(graph);
   });
 
+  it('a domain hub shows the spelling most of its items use, whatever the case or whitespace', () => {
+    const at = (id: string, site: string, savedAt: number) => ({ ...itemFromUrl(id, `https://news.example.com/${id}`), site, savedAt });
+    const label = (items: ReturnType<typeof at>[]) => {
+      const hub = buildGraph(items).nodes.find((n) => n.id === 'domain:news.example.com');
+      return hub?.kind === 'hub' ? hub.label : undefined;
+    };
+    expect(label([at('a', 'NASA News', 9), at('b', 'Nasa  News', 1), at('c', ' Nasa News', 2)])).toBe('Nasa News');
+    expect(label([at('a', 'NASA News', 9), at('b', 'nasa news', 1)])).toBe('NASA News');
+    const items = [at('a', 'NASA News', 1), at('b', 'Nasa News', 2), at('c', 'NASA News', 3)];
+    expect(label(items)).toBe(label([...items].reverse()));
+  });
+
   it('a domain hub falls back to the name made from the domain when the newest item has no recorded site', () => {
     const at = (id: string, savedAt: number) => ({ ...itemFromUrl(id, `https://blog.example.com/${id}`), savedAt });
     const graph = buildGraph([at('a', 1), at('b', 2)]);
