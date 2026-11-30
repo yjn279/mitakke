@@ -1,12 +1,17 @@
+import Constants from 'expo-constants';
+import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AboutSheet } from '../components/AboutSheet';
+import { DotGrid } from '../components/DotGrid';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
 import { ItemRow } from '../components/ItemRow';
+import { Shadowed } from '../components/Shadowed';
 import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
@@ -15,18 +20,38 @@ import { importInbox } from '../inbox/import';
 import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
+import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
 import { newId } from '../lib/uuid';
-import { fontSize, iconButtonSize, radius, spacing, usePalette } from '../theme';
+import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
+
+const VIEWS = [
+  { key: 'list', label: strings.viewCards },
+  { key: 'graph', label: strings.viewConnections },
+] as const;
 
 /** How long after opening a page further opens are ignored, in milliseconds */
 const OPEN_COOLDOWN_MS = 1500;
+
+const SEEDED_KEY = 'seeded';
 
 function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** On Expo Go only, registers the sample URLs once into an empty list; metadata is fetched like any other item. */
+async function seedSamples(db: Awaited<ReturnType<typeof getDb>>) {
+  const [row] = await db.getAllAsync<{ count: number }>('SELECT COUNT(*) AS count FROM items');
+  const seeded = Storage.getItemSync(SEEDED_KEY) === '1';
+  if (!shouldSeed(Constants.executionEnvironment, seeded, row.count)) return;
+  const now = Date.now();
+  for (const [i, url] of SAMPLE_URLS.entries()) {
+    await saveItem(db, { id: newId(), url, text: '', savedAt: now - i * 1000 });
+  }
+  Storage.setItemSync(SEEDED_KEY, '1');
+}
+
 export default function HomeScreen() {
-  const palette = usePalette();
+  const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Item[]>([]);
   // Every saved item, regardless of the search term. The graph is built from these so that typing never relays it out.
   const [allItems, setAllItems] = useState<Item[]>([]);
@@ -72,6 +97,7 @@ export default function HomeScreen() {
         const db = await getDb();
         const report = await importInbox(db);
         messages.push(...report.failures.map(strings.importFailed));
+        await seedSamples(db);
       } catch (e) {
         messages.push(describe(e));
       }
@@ -171,108 +197,160 @@ export default function HomeScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: palette.background }]}>
-      <View style={styles.inputRow}>
-        <TextInput
-          value={input}
-          onChangeText={setInput}
-          onSubmitEditing={save}
-          placeholder={strings.searchPlaceholder}
-          placeholderTextColor={palette.textSecondary}
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          returnKeyType={urlToSave ? 'done' : 'search'}
-          style={[styles.input, { backgroundColor: palette.surface, color: palette.text }]}
-        />
-        {urlToSave && (
-          <Pressable
-            onPress={save}
-            accessibilityRole="button"
-            style={[styles.saveButton, { backgroundColor: palette.accent }]}>
-            <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
-          </Pressable>
-        )}
-        <Pressable
-          onPress={() => setView(view === 'list' ? 'graph' : 'list')}
-          accessibilityRole="button"
-          accessibilityLabel={view === 'list' ? strings.viewConnections : strings.viewList}
-          style={styles.iconButton}>
-          <SymbolView
-            name={view === 'list' ? 'point.3.connected.trianglepath.dotted' : 'list.bullet'}
-            size={22}
-            tintColor={palette.textSecondary}
-          />
-        </Pressable>
-        <Pressable
-          onPress={() => setAboutOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={strings.about.title}
-          style={styles.iconButton}>
-          <SymbolView name="info.circle" size={22} tintColor={palette.textSecondary} />
-        </Pressable>
-      </View>
-      <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
-      {listErrors(errors).map(({ key, message }) => (
-        <Text key={key} style={[styles.error, { color: palette.error }]}>
-          {message}
-        </Text>
-      ))}
-      {view === 'graph' ? (
-        loaded && allItems.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
-        )
-      ) : (
-        <FlatList
-          data={items}
-          extraData={openId}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          onScrollBeginDrag={() => setOpenId(null)}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={items.length === 0 ? styles.emptyList : undefined}
-          ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
-          renderItem={({ item }) => (
-            <ItemRow
-              item={item}
-              now={now}
-              open={openId === item.id}
-              onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
-              onOpen={open}
-              onDelete={remove}
-            />
+    <View style={[styles.screen, { backgroundColor: palette.paper }]}>
+      <DotGrid />
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+        <View style={styles.titleRow}>
+          <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+            {strings.name}
+          </Text>
+          <Shadowed layers={shadow.paper} borderRadius={radius.pill}>
+            <View style={styles.switch}>
+              {VIEWS.map(({ key, label }) => {
+                const selected = view === key;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => setView(key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    style={[styles.switchPart, selected && { backgroundColor: palette.accent }]}>
+                    <Text style={[styles.switchLabel, { color: selected ? palette.onAccent : palette.textSecondary }]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Shadowed>
+          <Shadowed layers={shadow.paper} borderRadius={radius.pill}>
+            <Pressable
+              onPress={() => setAboutOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.about.title}
+              hitSlop={spacing.medium}
+              style={styles.info}>
+              <SymbolView name="info.circle" size={22} tintColor={palette.text} />
+            </Pressable>
+          </Shadowed>
+        </View>
+        <View style={styles.inputRow}>
+          <View style={styles.fieldWrap}>
+            <Shadowed layers={shadow.paper} borderRadius={radius.pill}>
+              <View style={styles.field}>
+                <SymbolView name="magnifyingglass" size={18} tintColor={palette.textSecondary} />
+                <TextInput
+                  value={input}
+                  onChangeText={setInput}
+                  onSubmitEditing={save}
+                  placeholder={strings.searchPlaceholder}
+                  placeholderTextColor={palette.textSecondary}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  clearButtonMode="while-editing"
+                  returnKeyType={urlToSave ? 'done' : 'search'}
+                  style={[styles.input, { color: palette.text }]}
+                />
+              </View>
+            </Shadowed>
+          </View>
+          {urlToSave && (
+            <Shadowed layers={shadow.paper} borderRadius={radius.pill} backgroundColor={palette.accent}>
+              <Pressable onPress={save} accessibilityRole="button" style={styles.saveButton}>
+                <Text style={[styles.saveLabel, { color: palette.onAccent }]}>{strings.save}</Text>
+              </Pressable>
+            </Shadowed>
           )}
-        />
-      )}
-    </SafeAreaView>
+        </View>
+        <AboutSheet visible={aboutOpen} onClose={() => setAboutOpen(false)} />
+        {listErrors(errors).map(({ key, message }) => (
+          <Text key={key} style={[styles.error, { color: palette.danger }]}>
+            {message}
+          </Text>
+        ))}
+        {view === 'graph' ? (
+          loaded && allItems.length === 0 ? (
+            <EmptyState />
+          ) : (
+            <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
+          )
+        ) : (
+          <View style={styles.screen}>
+            <FlatList
+              data={items}
+              extraData={openId}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
+              onScrollBeginDrag={() => setOpenId(null)}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}
+              ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
+              renderItem={({ item, index }) => (
+                <ItemRow
+                  item={item}
+                  index={index}
+                  now={now}
+                  open={openId === item.id}
+                  onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
+                  onOpen={open}
+                  onDelete={remove}
+                />
+              )}
+            />
+            <LinearGradient
+              colors={[palette.paper, `${palette.paper}00`]}
+              pointerEvents="none"
+              style={styles.fade}
+            />
+          </View>
+        )}
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.medium,
+    height: layout.titleRowHeight,
+    marginTop: spacing.medium,
+    paddingLeft: layout.titleMargin,
+    paddingRight: layout.fieldMargin,
+  },
+  name: { flex: 1, fontFamily: font.round, fontSize: fontSize.appName, letterSpacing: 0.56 },
+  switch: { flexDirection: 'row', gap: 2, padding: 3 },
+  switchPart: { height: 30, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.pill },
+  switchLabel: { fontSize: fontSize.switch, fontWeight: '700' },
+  info: { width: layout.infoButton, height: layout.infoButton, alignItems: 'center', justifyContent: 'center' },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.medium,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.medium,
+    marginHorizontal: layout.fieldMargin,
+    marginTop: spacing.medium,
+    marginBottom: spacing.medium,
   },
-  input: {
-    flex: 1,
-    fontSize: fontSize.body,
-    borderRadius: radius,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.medium + spacing.small,
+  fieldWrap: { flex: 1 },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: layout.fieldHeight,
+    paddingLeft: 18,
+    paddingRight: 14,
   },
+  input: { flex: 1, height: layout.fieldHeight, fontFamily: font.round, fontSize: fontSize.field },
   saveButton: {
-    borderRadius: radius,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.medium + spacing.small,
+    height: layout.fieldHeight,
+    paddingHorizontal: spacing.xlarge,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  iconButton: { width: iconButtonSize, height: iconButtonSize, alignItems: 'center', justifyContent: 'center' },
-  saveLabel: { fontSize: fontSize.body, fontWeight: '600' },
+  saveLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
+  fade: { position: 'absolute', top: 0, left: 0, right: 0, height: 20 },
   emptyList: { flexGrow: 1 },
-  error: { fontSize: fontSize.small, paddingHorizontal: spacing.large, paddingBottom: spacing.medium },
+  error: { fontSize: fontSize.caption, paddingHorizontal: layout.fieldMargin, paddingBottom: spacing.medium },
 });

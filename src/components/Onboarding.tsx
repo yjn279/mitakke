@@ -4,20 +4,19 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { strings } from '../i18n';
-import { fontSize, radius, spacing, usePalette } from '../theme';
+import { fontSize, radius, spacing, palette } from '../theme';
 
 const ICONS = ['square.and.arrow.up', 'magnifyingglass', 'arrow.up.right'] as const;
 
 /** Three quiet pages shown on first launch. The last one holds the only button. */
 export function Onboarding({ onDone }: { onDone: () => void }) {
-  const palette = usePalette();
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const { pages, shareHint, start } = strings.onboarding;
   const last = page === pages.length - 1;
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: palette.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: palette.paper }]}>
       <ScrollView
         horizontal
         pagingEnabled
@@ -37,7 +36,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         {pages.map((text, i) => (
           <View
             key={text}
-            style={[styles.dot, { backgroundColor: i === page ? palette.text : palette.separator }]}
+            style={[styles.dot, { backgroundColor: i === page ? palette.text : palette.line }]}
           />
         ))}
       </View>
@@ -65,11 +64,11 @@ const styles = StyleSheet.create({
     gap: spacing.large,
     paddingHorizontal: spacing.xxlarge,
   },
-  title: { fontSize: fontSize.title, lineHeight: 36, fontWeight: '600', textAlign: 'center' },
-  hint: { fontSize: fontSize.body, lineHeight: 24, textAlign: 'center' },
+  title: { fontSize: fontSize.appName, lineHeight: 36, fontWeight: '600', textAlign: 'center' },
+  hint: { fontSize: fontSize.photoTitle, lineHeight: 24, textAlign: 'center' },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.medium, paddingVertical: spacing.large },
   dot: { width: 8, height: 8, borderRadius: 4 },
   footer: { height: 88, paddingHorizontal: spacing.xlarge, justifyContent: 'flex-start' },
-  button: { height: 52, borderRadius: radius, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { fontSize: fontSize.body, fontWeight: '600' },
+  button: { height: 52, borderRadius: radius.memo, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { fontSize: fontSize.photoTitle, fontWeight: '600' },
 });

@@ -1,39 +1,42 @@
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import { useEffect } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Item } from '../db';
 import { lang, strings } from '../i18n';
-import { formatSavedDate } from '../lib/date';
+import { cardCaption, cardKind, cardTilt } from '../lib/card';
 import { displayTitle } from '../lib/title';
 import { thumbnailUri } from '../meta/thumbnails';
-import { fontSize, radius, spacing, thumbnailSize, usePalette } from '../theme';
-import { PlatformIcon } from './PlatformIcon';
+import { border, font, fontSize, layout, lineHeight, palette, radius, shadow, spacing, tilt } from '../theme';
+import { Shadowed } from './Shadowed';
 
-/** Width of the Delete action revealed by swiping left */
-const ACTION_WIDTH = 88;
-/** How far past the action the row may be dragged */
+/** How far the card slides left to reveal Delete */
+const ACTION_WIDTH = 96;
+/** Width of the Delete button itself */
+const BUTTON_WIDTH = 72;
+/** How far past the action the card may be dragged */
 const OVERSCROLL = 1.4;
 const SLIDE_MS = 200;
 
 type Props = {
   item: Item;
+  /** Position in the list, which decides the tilt */
+  index: number;
   /** The device's current time, for the date */
   now: number;
-  /** Whether the Delete action is revealed. Only one row is open at a time. */
+  /** Whether the Delete action is revealed. Only one card is open at a time. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onOpen: (url: string) => void;
   onDelete: (id: string) => void;
 };
 
-/** One saved item: thumbnail, title, author, platform and date. Swipe left to delete. */
-export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Props) {
-  const palette = usePalette();
+/** One saved item as a card: a photo sticker with a thumbnail, otherwise a white memo. Swipe left to delete. */
+export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete }: Props) {
   const x = useSharedValue(0);
   const startX = useSharedValue(0);
 
@@ -58,12 +61,15 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
   });
 
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  // Nothing is clipped while the card rests, so its shadow and tag stay whole; Delete is simply hidden until the card moves.
+  const actionStyle = useAnimatedStyle(() => ({ opacity: interpolate(x.get(), [-ACTION_WIDTH / 3, 0], [1, 0], 'clamp') }));
 
   // Deleting must not wait for an animation: the list can be unmounted at any moment.
   const remove = () => onDelete(item.id);
 
   const title = displayTitle(item);
-  const date = formatSavedDate(item.savedAt, now, lang);
+  const { date, line } = cardCaption(item, now, lang);
+  const kind = cardKind(item);
   const fetchNote = item.status === 'failed' ? strings.fetchFailed : item.status === 'retry' ? strings.fetchRetry : '';
   const label = strings.joinLabel(
     [title, item.author, strings.platform[item.platform], date, fetchNote].filter(
@@ -72,106 +78,115 @@ export function ItemRow({ item, now, open, onOpenChange, onOpen, onDelete }: Pro
   );
 
   return (
-    <Animated.View style={[styles.container]}>
-      <View
-        style={[styles.actionLayer, { backgroundColor: palette.destructive }]}
+    <View style={styles.container}>
+      <Animated.View
+        style={[styles.actionLayer, actionStyle]}
+        pointerEvents={open ? 'auto' : 'none'}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
-        <Pressable onPress={remove} style={styles.action}>
-          <Text style={[styles.actionLabel, { color: palette.onDestructive }]}>{strings.delete}</Text>
+        <Pressable onPress={remove} style={[styles.action, { backgroundColor: palette.danger }]}>
+          <Text style={[styles.actionLabel, { color: palette.onDanger }]}>{strings.delete}</Text>
         </Pressable>
-      </View>
+      </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View
-          style={[{ backgroundColor: palette.background }, slide]}>
-          <Pressable
-            onPress={() => (open ? onOpenChange(false) : onOpen(item.url))}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityActions={[{ name: 'delete', label: strings.delete }]}
-            onAccessibilityAction={(event) => {
-              if (event.nativeEvent.actionName === 'delete') remove();
-            }}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-            <View
-              style={[styles.thumbnail, { backgroundColor: palette.surface }]}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants">
-              {item.thumbnail !== '' ? (
-                <Image
-                  source={{ uri: thumbnailUri(item.thumbnail) }}
-                  style={StyleSheet.absoluteFill}
-                  contentFit="cover"
-                  transition={150}
-                />
-              ) : item.status === 'pending' ? (
-                <ActivityIndicator color={palette.textSecondary} />
-              ) : (
-                <PlatformIcon platform={item.platform} size={24} color={palette.textSecondary} />
-              )}
-            </View>
-            <View style={styles.body}>
-              <Text numberOfLines={2} style={[styles.title, { color: palette.text }]}>
-                {title}
-              </Text>
-              <View style={styles.meta}>
-                <PlatformIcon platform={item.platform} size={12} color={palette.textSecondary} />
-                {item.author !== '' && (
-                  <Text numberOfLines={1} style={[styles.metaText, styles.author, { color: palette.textSecondary }]}>
-                    {item.author}
-                  </Text>
+        <Animated.View style={slide}>
+          <View style={{ transform: [{ rotate: `${cardTilt(index)}deg` }] }}>
+            <Shadowed
+              layers={shadow.paper}
+              borderRadius={kind === 'photo' ? radius.photoSticker : radius.memo}>
+              <Pressable
+                onPress={() => (open ? onOpenChange(false) : onOpen(item.url))}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityActions={[{ name: 'delete', label: strings.delete }]}
+                onAccessibilityAction={(event) => {
+                  if (event.nativeEvent.actionName === 'delete') remove();
+                }}
+                style={({ pressed }) => [kind === 'photo' ? styles.photoCard : styles.memoCard, pressed && styles.pressed]}>
+                {kind === 'photo' && (
+                  <Image
+                    source={{ uri: thumbnailUri(item.thumbnail) }}
+                    style={styles.photo}
+                    contentFit="cover"
+                    transition={150}
+                    accessibilityElementsHidden
+                  />
                 )}
-                <Text style={[styles.metaText, { color: palette.textSecondary }]}>
-                  {item.author !== '' ? `· ${date}` : date}
-                </Text>
-              </View>
-              {fetchNote !== '' && (
-                <View style={styles.meta}>
-                  <SymbolView name="exclamationmark.circle" size={12} tintColor={palette.textSecondary} />
-                  <Text numberOfLines={1} style={[styles.metaText, { color: palette.textSecondary }]}>
-                    {fetchNote}
+                <View style={kind === 'photo' ? styles.photoCaption : undefined}>
+                  <Text
+                    numberOfLines={kind === 'photo' ? 2 : 3}
+                    style={[kind === 'photo' ? styles.photoTitle : styles.memoTitle, { color: palette.text }]}>
+                    {title}
                   </Text>
+                  <Text numberOfLines={1} style={[styles.caption, { color: palette.textSecondary }]}>
+                    {line}
+                  </Text>
+                  {fetchNote !== '' && (
+                    <View style={styles.note}>
+                      <SymbolView name="exclamationmark.circle" size={12} tintColor={palette.textSecondary} />
+                      <Text style={[styles.caption, styles.noteText, { color: palette.textSecondary }]}>{fetchNote}</Text>
+                    </View>
+                  )}
                 </View>
-              )}
+              </Pressable>
+            </Shadowed>
+            <View
+              style={styles.tagPosition}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              pointerEvents="none">
+              <Shadowed layers={shadow.label} borderRadius={radius.pill} backgroundColor={palette.platform[item.platform]} style={styles.tag}>
+                <Text style={[styles.tagLabel, { color: palette.text }]}>{strings.platform[item.platform]}</Text>
+              </Shadowed>
             </View>
-          </Pressable>
+          </View>
         </Animated.View>
       </GestureDetector>
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { overflow: 'hidden' },
-  actionLayer: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    width: ACTION_WIDTH * OVERSCROLL,
-    alignItems: 'flex-end',
-  },
-  action: { width: ACTION_WIDTH, height: '100%', alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { fontSize: fontSize.body, fontWeight: '600' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.large,
-    paddingHorizontal: spacing.large,
-    paddingVertical: spacing.medium + spacing.small,
-  },
-  pressed: { opacity: 0.6 },
-  thumbnail: {
-    width: thumbnailSize,
-    height: thumbnailSize,
-    borderRadius: radius,
-    overflow: 'hidden',
+  // The space above holds the card gap and the half of the tag that sticks out of the card.
+  container: { paddingTop: layout.cardGap, marginHorizontal: layout.cardMargin },
+  actionLayer: { position: 'absolute', top: layout.cardGap, right: 0, bottom: 0, justifyContent: 'center' },
+  action: {
+    width: BUTTON_WIDTH,
+    height: '100%',
+    borderRadius: radius.memo,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: { flex: 1, gap: spacing.small },
-  title: { fontSize: fontSize.body, lineHeight: 22, fontWeight: '600' },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium },
-  metaText: { fontSize: fontSize.small },
-  author: { flexShrink: 1 },
+  actionLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
+  pressed: { opacity: 0.6 },
+  photoCard: { padding: border.photoSticker },
+  photo: { width: '100%', aspectRatio: 2, borderRadius: radius.photo },
+  photoCaption: { paddingHorizontal: spacing.medium, paddingTop: 10, paddingBottom: 6 },
+  photoTitle: {
+    fontFamily: font.round,
+    fontSize: fontSize.photoTitle,
+    lineHeight: fontSize.photoTitle * lineHeight.photoTitle,
+  },
+  memoCard: {
+    paddingTop: layout.memoPadding.top,
+    paddingHorizontal: layout.memoPadding.horizontal,
+    paddingBottom: layout.memoPadding.bottom,
+  },
+  memoTitle: {
+    fontFamily: font.round,
+    fontSize: fontSize.memoTitle,
+    lineHeight: fontSize.memoTitle * lineHeight.memoTitle,
+  },
+  caption: { fontSize: fontSize.caption, marginTop: 6 },
+  note: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
+  noteText: { flexShrink: 1 },
+  tagPosition: { position: 'absolute', top: -10, right: 16 },
+  tag: {
+    paddingVertical: 3,
+    paddingHorizontal: 11,
+    borderWidth: border.tag,
+    borderColor: palette.paper,
+    transform: [{ rotate: `${tilt.tag}deg` }],
+  },
+  tagLabel: { fontSize: fontSize.tag, fontWeight: '700' },
 });

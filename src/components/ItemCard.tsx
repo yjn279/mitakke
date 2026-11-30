@@ -6,12 +6,11 @@ import type { Item } from '../db';
 import { strings } from '../i18n';
 import { displayTitle } from '../lib/title';
 import { thumbnailUri } from '../meta/thumbnails';
-import { cardThumbnailSize, fontSize, radius, spacing, usePalette } from '../theme';
+import { cardThumbnailSize, fontSize, radius, spacing, palette } from '../theme';
 import { PlatformIcon } from './PlatformIcon';
 
 /** A small card for the item picked in the graph. Tapping it opens the original post. */
 export function ItemCard({ item, onOpen }: { item: Item; onOpen: (url: string) => void }) {
-  const palette = usePalette();
   const title = displayTitle(item);
   return (
     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.wrapper} pointerEvents="box-none">
@@ -21,10 +20,10 @@ export function ItemCard({ item, onOpen }: { item: Item; onOpen: (url: string) =
         accessibilityLabel={strings.joinLabel([title, item.author, strings.platform[item.platform]].filter((part) => part !== ''))}
         style={({ pressed }) => [
           styles.card,
-          { backgroundColor: palette.surface, borderColor: palette.separator },
+          { backgroundColor: palette.line, borderColor: palette.line },
           pressed && styles.pressed,
         ]}>
-        <View style={[styles.thumbnail, { backgroundColor: palette.background }]}>
+        <View style={[styles.thumbnail, { backgroundColor: palette.paper }]}>
           {item.thumbnail !== '' ? (
             <Image source={{ uri: thumbnailUri(item.thumbnail) }} style={StyleSheet.absoluteFill} contentFit="cover" />
           ) : (
@@ -54,20 +53,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.large,
     padding: spacing.medium + spacing.small,
-    borderRadius: radius,
+    borderRadius: radius.memo,
     borderWidth: StyleSheet.hairlineWidth,
   },
   pressed: { opacity: 0.6 },
   thumbnail: {
     width: cardThumbnailSize,
     height: cardThumbnailSize,
-    borderRadius: radius - spacing.medium,
+    borderRadius: radius.memo - spacing.medium,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: { flex: 1, gap: spacing.small },
-  title: { fontSize: fontSize.body, fontWeight: '600' },
+  title: { fontSize: fontSize.photoTitle, fontWeight: '600' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.medium },
-  author: { flexShrink: 1, fontSize: fontSize.small },
+  author: { flexShrink: 1, fontSize: fontSize.caption },
 });

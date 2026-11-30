@@ -4,14 +4,13 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 
 import { lang, strings } from '../i18n';
 import { pagesFor } from '../lib/links';
-import { fontSize, iconButtonSize, radius, spacing, usePalette } from '../theme';
+import { fontSize, iconButtonSize, radius, spacing, palette } from '../theme';
 
 const VERSION = Constants.expoConfig?.version;
 if (!VERSION) throw new Error('version is missing from the app config');
 
 /** How to add the app to the share sheet, the policy and support links, and the version. */
 export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const palette = usePalette();
   const pages = pagesFor(lang);
   const about = strings.about;
 
@@ -19,7 +18,7 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
     <Pressable
       onPress={() => Linking.openURL(url)}
       accessibilityRole="link"
-      style={[styles.row, { backgroundColor: palette.sheetRow }]}>
+      style={[styles.row, { backgroundColor: palette.line }]}>
       <Text style={[styles.body, { color: palette.text }]}>{label}</Text>
       <SymbolView name="arrow.up.right" size={14} tintColor={palette.textSecondary} />
     </Pressable>
@@ -27,7 +26,7 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
+      <ScrollView style={{ backgroundColor: palette.paper }} contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
             {about.title}
@@ -59,18 +58,18 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
 const styles = StyleSheet.create({
   content: { padding: spacing.xlarge, gap: spacing.medium },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: fontSize.title, fontWeight: '600' },
+  title: { fontSize: fontSize.appName, fontWeight: '600' },
   close: { width: iconButtonSize, height: iconButtonSize, alignItems: 'center', justifyContent: 'center' },
-  heading: { fontSize: fontSize.body, fontWeight: '600', marginTop: spacing.large },
-  body: { fontSize: fontSize.body },
+  heading: { fontSize: fontSize.photoTitle, fontWeight: '600', marginTop: spacing.large },
+  body: { fontSize: fontSize.photoTitle },
   links: { gap: spacing.medium, marginTop: spacing.xlarge },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderRadius: radius,
+    borderRadius: radius.memo,
     paddingHorizontal: spacing.large,
     paddingVertical: spacing.large,
   },
-  version: { fontSize: fontSize.small, marginTop: spacing.xlarge },
+  version: { fontSize: fontSize.caption, marginTop: spacing.xlarge },
 });

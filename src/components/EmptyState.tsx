@@ -2,11 +2,10 @@ import { SymbolView } from 'expo-symbols';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { strings } from '../i18n';
-import { fontSize, spacing, usePalette } from '../theme';
+import { fontSize, spacing, palette } from '../theme';
 
 /** The quiet guide shown when nothing is saved yet. */
 export function EmptyState() {
-  const palette = usePalette();
   return (
     <View style={styles.container}>
       <SymbolView name="square.and.arrow.up" size={28} tintColor={palette.textSecondary} />
@@ -18,7 +17,6 @@ export function EmptyState() {
 
 /** Shown when a search matches nothing. */
 export function NoMatches() {
-  const palette = usePalette();
   return (
     <View style={styles.container}>
       <Text style={[styles.text, { color: palette.textSecondary }]}>{strings.noMatches}</Text>
@@ -35,5 +33,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xxlarge,
     paddingBottom: spacing.xxlarge,
   },
-  text: { fontSize: fontSize.body, lineHeight: 24, textAlign: 'center' },
+  text: { fontSize: fontSize.photoTitle, lineHeight: 24, textAlign: 'center' },
 });

@@ -5,7 +5,7 @@
     "scheme": "mitakke",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "platforms": [
       "ios"
     ],
@@ -46,11 +46,7 @@
         {
           "image": "./assets/icon/splash-light.png",
           "imageWidth": 200,
-          "backgroundColor": "#FFFFFF",
-          "dark": {
-            "image": "./assets/icon/splash-dark.png",
-            "backgroundColor": "#000000"
-          }
+          "backgroundColor": "#FFFFFF"
         }
       ],
       "./plugins/with-extension-no-debug-dylib",
