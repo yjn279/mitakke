@@ -14,6 +14,7 @@ describe('store.config.json', () => {
     expect(Object.keys(info).sort()).toEqual(['en-US', 'ja']);
     expect(store.apple.categories).toEqual(['PRODUCTIVITY', 'UTILITIES']);
     expect(store.apple.copyright).toBe('2026 yjn279');
+    expect(store.apple.release.automaticRelease).toBe(true);
   });
 
   it.each(Object.keys(info))('%s fits the App Store limits', (locale) => {
