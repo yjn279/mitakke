@@ -49,8 +49,11 @@ import {
 } from '../graph/fit';
 import { chooseLabels, type LabelCandidate } from '../graph/labels';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
+import { HUB_TAG_RADIUS, pickHubTags, pickStickers, STICKER_SIZE } from '../graph/stickers';
 import { strings } from '../i18n';
 import { palette } from '../theme';
+import { colorOfSite, siteColor } from '../theme/site';
+import { GraphStickers, type StickerSpec, type TagSpec } from './GraphStickers';
 import { ItemCard } from './ItemCard';
 import type { Laid } from './useGraphLayout';
 
@@ -71,12 +74,13 @@ const LABEL_FONT_SIZE = 12;
 const LABEL_MAX_WIDTH = 150;
 const LABEL_GAP = 4;
 const LABEL_PAD = 3;
-const FADE_MS = 700;
+const FADE_MS = 200;
 const DECELERATION = 0.996;
 
 const NO_BOUNDS: Bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
 type Hub = Extract<Graph['nodes'][number], { kind: 'hub' }>;
+type ViewState = { scale: number; x: number; y: number };
 type Label = LabelCandidate & { paragraph: SkParagraph; x: number; y: number; offset: number };
 type DotGroup = { key: string; color: string; diameter: number; opacity: number; points: SkPoint[] };
 
@@ -174,25 +178,37 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
   const scale = useSharedValue(1);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
-  // The zoom the labels are chosen for: where the last pinch ended, or the overview of the current fit.
-  const [zoomState, setZoomState] = useState<{ fit: Fit | null; zoom: number }>({ fit: null, zoom: 1 });
+  // The view the labels and stickers are chosen for: where the last gesture ended, or the overview of the current fit.
+  const [settled, setSettled] = useState<{ fit: Fit | null; view: ViewState }>({ fit: null, view: { scale: 1, x: 0, y: 0 } });
+  // Once a finger has moved the view, the positions still coming in while the layout runs do not take it back.
+  const touched = useSharedValue(false);
 
   // The layout is stretched to the screen's shape, and everything below uses these positions.
-  const positions = useMemo<Positions>(() => stretchToScreen(laid.positions, size, MARGIN), [laid, size]);
+  const positions = useMemo<Positions>(() => stretchToScreen(laid.positions, size, MARGIN), [laid.positions, size]);
   const fit = useMemo(() => fitToScreen(positions, size, MARGIN), [positions, size]);
   const bounds = useMemo(() => (positions.size > 0 ? boundsOf(positions) : NO_BOUNDS), [positions]);
 
-  const labelScale = zoomState.fit === fit ? zoomState.zoom : fit.scale;
+  const settledView = useMemo<ViewState>(
+    () => (settled.fit === fit ? settled.view : { scale: fit.scale, x: fit.x, y: fit.y }),
+    [settled, fit],
+  );
+  const labelScale = settledView.scale;
 
-  // A new layout or screen size starts from the overview. The first appearance fades in.
+  // A new layout or screen size starts from the overview, unless a finger has moved the view while the first layout
+  // was still running. The first appearance fades in.
+  const isSettled = laid.settled;
   useEffect(() => {
-    scale.set(fit.scale);
-    tx.set(fit.x);
-    ty.set(fit.y);
+    if (isSettled || !touched.get()) {
+      scale.set(fit.scale);
+      tx.set(fit.x);
+      ty.set(fit.y);
+      touched.set(false);
+    }
     fade.set(withTiming(1, { duration: FADE_MS }));
-  }, [fit, scale, tx, ty, fade]);
+  }, [fit, isSettled, scale, tx, ty, fade, touched]);
 
-  const nodeById = useMemo(() => new Map(laid.graph.nodes.map((node) => [node.id, node])), [laid]);
+  const nodeById = useMemo(() => new Map(laid.graph.nodes.map((node) => [node.id, node])), [laid.graph]);
+  const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const pickedNode = picked ? nodeById.get(picked) : undefined;
 
   /** The ids to show strongly. Null when everything is shown equally. */
@@ -201,20 +217,37 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     if (pickedNode) return emphasiseItems(laid.graph, new Set([pickedNode.id]));
     if (matched) return emphasiseItems(laid.graph, new Set([...matched].map(itemNodeId)));
     return null;
-  }, [laid, pickedNode, matched]);
+  }, [laid.graph, pickedNode, matched]);
 
   const cardItem = useMemo(
     () => (pickedNode?.kind === 'item' ? items.find((item) => item.id === pickedNode.itemId) : undefined),
     [pickedNode, items],
   );
 
-  // Where a touch lands
+  // The items drawn as stickers (and the hubs as tags) are chosen for the view where the last gesture ended, once the
+  // layout is done. Everything else is a dot.
+  const stickerIds = useMemo(() => {
+    if (!laid.settled) return [];
+    const points = laid.graph.nodes.filter((node) => node.kind === 'item').map((node) => ({ id: node.id, ...positions.get(node.id)! }));
+    return pickStickers(points, settledView, size);
+  }, [laid.settled, laid.graph, positions, settledView, size]);
+  const tagIds = useMemo(() => {
+    if (stickerIds.length === 0) return [];
+    const points = laid.graph.nodes.filter((node) => node.kind === 'hub').map((node) => ({ id: node.id, ...positions.get(node.id)! }));
+    return pickHubTags(points, settledView, size);
+  }, [laid.graph, positions, settledView, size, stickerIds]);
+  const stickerSet = useMemo(() => new Set(stickerIds), [stickerIds]);
+  const tagSet = useMemo(() => new Set(tagIds), [tagIds]);
+
+  // Where a touch lands. A sticker or a tag is as big as it is drawn.
   const targets = useMemo<Target[]>(() => {
     return laid.graph.nodes.map((node) => {
       const at = positions.get(node.id)!;
+      if (stickerSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: STICKER_SIZE / 2, shrinks: true };
+      if (tagSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: HUB_TAG_RADIUS, shrinks: true };
       return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER) / 2 };
     });
-  }, [laid, positions]);
+  }, [laid.graph, positions, stickerSet, tagSet]);
 
   const onTap = useCallback(
     (x: number, y: number, viewScale: number, viewX: number, viewY: number) => {
@@ -223,7 +256,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     [targets, query],
   );
 
-  const settleZoom = useCallback((zoom: number) => setZoomState({ fit, zoom }), [fit]);
+  const settleView = useCallback((scale: number, x: number, y: number) => setSettled({ fit, view: { scale, x, y } }), [fit]);
 
   // Gestures run on the UI thread. Pinch moves the view around the fingers; pan takes over with one finger.
   const panStartX = useSharedValue(0);
@@ -242,6 +275,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       scheduleOnRN(dismissKeyboard);
     },
     onActivate: () => {
+      touched.set(true);
       // The translation counts from where the finger first touched, so the content follows it from the start
       panStartX.set(tx.get());
       panStartY.set(ty.get());
@@ -265,14 +299,20 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     onDeactivate: (event) => {
       if (pinching.get()) return;
       const range = translateRange(scale.get(), bounds, viewSize);
-      tx.set(withDecay({ velocity: flingVelocity(event.velocityX), deceleration: DECELERATION, clamp: [range.minX, range.maxX] }));
-      ty.set(withDecay({ velocity: flingVelocity(event.velocityY), deceleration: DECELERATION, clamp: [range.minY, range.maxY] }));
+      // When the view has stopped, the stickers are chosen again for where it is
+      const stopped = (finished?: boolean) => {
+        'worklet';
+        if (finished) scheduleOnRN(settleView, scale.get(), tx.get(), ty.get());
+      };
+      tx.set(withDecay({ velocity: flingVelocity(event.velocityX), deceleration: DECELERATION, clamp: [range.minX, range.maxX] }, stopped));
+      ty.set(withDecay({ velocity: flingVelocity(event.velocityY), deceleration: DECELERATION, clamp: [range.minY, range.maxY] }, stopped));
     },
   });
 
   const pinch = usePinchGesture({
     onActivate: (event) => {
       pinching.set(true);
+      touched.set(true);
       pinchStart.set({ scale: scale.get(), x: tx.get(), y: ty.get(), focalX: event.focalX, focalY: event.focalY });
     },
     onUpdate: (event) => {
@@ -284,7 +324,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     },
     onDeactivate: () => {
       pinching.set(false);
-      scheduleOnRN(settleZoom, scale.get());
+      scheduleOnRN(settleView, scale.get(), tx.get(), ty.get());
     },
     onFinalize: () => {
       pinching.set(false);
@@ -315,32 +355,49 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       builder.moveTo(from.x, from.y).lineTo(to.x, to.y);
     }
     return { strong: strong.build(), faint: faint.build() };
-  }, [laid, positions, isDimmed]);
+  }, [laid.graph, positions, isDimmed]);
+
+  /** The colour of a node: its site's, so that dots, tags and cards of one site match */
+  const colorOf = useCallback(
+    (node: Graph['nodes'][number]) => {
+      if (node.kind === 'item') {
+        const item = itemById.get(node.itemId);
+        return item ? siteColor(item) : palette.platform[node.platform];
+      }
+      return node.hubKind === 'domain' ? colorOfSite(node.platform, node.label) : palette.platform[node.platform];
+    },
+    [itemById],
+  );
 
   // Dots of one colour, size and strength share one draw call: halos of the hubs first, then every node.
+  // What is drawn as a sticker or a tag is not drawn as a dot.
   const dotGroups = useMemo(() => {
     const groups = new Map<string, DotGroup>();
-    const add = (layer: string, id: string, platform: Hub['platform'], diameter: number, opacity: number) => {
-      const at = positions.get(id)!;
-      const dimmed = isDimmed(id);
+    const add = (layer: string, node: Graph['nodes'][number], diameter: number, opacity: number) => {
+      const at = positions.get(node.id)!;
+      const dimmed = isDimmed(node.id);
       const strength = dimmed ? DIMMED * opacity : opacity;
-      const key = `${layer}:${platform}:${diameter}:${strength}`;
-      const group = groups.get(key) ?? { key, color: palette.platform[platform], diameter, opacity: strength, points: [] };
+      const color = colorOf(node);
+      const key = `${layer}:${color}:${diameter}:${strength}`;
+      const group = groups.get(key) ?? { key, color, diameter, opacity: strength, points: [] };
       group.points.push(vec(at.x, at.y));
       groups.set(key, group);
     };
     for (const node of laid.graph.nodes) {
-      if (node.kind === 'hub') add('halo', node.id, node.platform, hubDiameter(node) * HALO_FACTOR, HALO_OPACITY);
+      if (node.kind === 'hub' && !tagSet.has(node.id)) add('halo', node, hubDiameter(node) * HALO_FACTOR, HALO_OPACITY);
     }
     for (const node of laid.graph.nodes) {
-      add('dot', node.id, node.platform, node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER, 1);
+      if (stickerSet.has(node.id) || tagSet.has(node.id)) continue;
+      add('dot', node, node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER, 1);
     }
     return [...groups.values()];
-  }, [laid, positions, isDimmed]);
+  }, [laid.graph, positions, isDimmed, colorOf, stickerSet, tagSet]);
 
   // Label text is made once per layout. Skia's Paragraph falls back to other system fonts per character,
   // which keeps Japanese names readable.
   const paragraphs = useMemo(() => {
+    const result = new Map<string, SkParagraph>();
+    if (!isSettled) return result;
     const make = (text: string, color: string, weight: 400 | 600): SkParagraph => {
       const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center, maxLines: 1, ellipsis: '…' })
         .pushStyle({
@@ -355,7 +412,6 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       paragraph.layout(LABEL_MAX_WIDTH);
       return paragraph;
     };
-    const result = new Map<string, SkParagraph>();
     for (const node of laid.graph.nodes) {
       if (node.kind !== 'hub') continue;
       const isPlatform = node.hubKind === 'platform';
@@ -365,7 +421,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       );
     }
     return result;
-  }, [laid]);
+  }, [laid.graph, isSettled]);
 
   // Labels are chosen for the zoom the last pinch ended at: a hub gets its label when there is room for it, so
   // zooming in shows more. Panning does not change the choice.
@@ -374,8 +430,9 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     const centerY = (bounds.minY + bounds.maxY) / 2;
     const candidates: Label[] = [];
     for (const node of laid.graph.nodes) {
-      if (node.kind !== 'hub' || isDimmed(node.id)) continue;
-      const paragraph = paragraphs.get(node.id)!;
+      if (node.kind !== 'hub' || isDimmed(node.id) || tagSet.has(node.id)) continue;
+      const paragraph = paragraphs.get(node.id);
+      if (!paragraph) continue;
       const at = positions.get(node.id)!;
       const width = paragraph.getLongestLine();
       const height = paragraph.getHeight();
@@ -400,7 +457,37 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     const overview = labelScale <= fit.scale * 1.01;
     const shown = chooseLabels(candidates, overview ? size.width : null);
     return candidates.filter((candidate) => shown.has(candidate.id));
-  }, [laid, positions, size, bounds, labelScale, fit, paragraphs, isDimmed]);
+  }, [laid.graph, positions, size, bounds, labelScale, fit, paragraphs, isDimmed, tagSet]);
+
+  const stickers = useMemo<StickerSpec[]>(
+    () =>
+      stickerIds.map((id) => {
+        const node = nodeById.get(id)!;
+        const at = positions.get(id)!;
+        const item = node.kind === 'item' ? itemById.get(node.itemId) : undefined;
+        return { id, x: at.x, y: at.y, item, color: colorOf(node), dimmed: isDimmed(id), picked: id === picked };
+      }),
+    [stickerIds, nodeById, positions, itemById, colorOf, isDimmed, picked],
+  );
+  const tags = useMemo<TagSpec[]>(
+    () =>
+      tagIds.map((id) => {
+        const node = nodeById.get(id) as Hub;
+        const at = positions.get(id)!;
+        return {
+          id,
+          x: at.x,
+          y: at.y,
+          platform: node.hubKind === 'platform' ? node.platform : null,
+          name: node.label,
+          color: colorOf(node),
+          dimmed: isDimmed(id),
+          picked: id === picked,
+        };
+      }),
+    [tagIds, nodeById, positions, colorOf, isDimmed, picked],
+  );
+  const liveView = useMemo(() => ({ scale, x: tx, y: ty }), [scale, tx, ty]);
 
   const transform = useDerivedValue(() => [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }]);
 
@@ -424,6 +511,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
               <LabelView key={label.id} label={label} backdrop={palette.paper} scale={scale} x={tx} y={ty} />
             ))}
           </Canvas>
+          <GraphStickers stickers={stickers} tags={tags} view={liveView} />
         </Animated.View>
       </GestureDetector>
       {cardItem && <ItemCard key={cardItem.id} item={cardItem} onOpen={onOpen} />}

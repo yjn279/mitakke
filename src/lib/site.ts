@@ -49,6 +49,11 @@ export function siteName(url: string, ogSiteName: string | null): string {
   return truncate(og !== '' ? og : nameFromDomain(domainOf(host)));
 }
 
+/** What makes two site names the same site: the name without case and surrounding spaces. */
+export function siteKeyOf(name: string): string {
+  return name.trim().toLowerCase();
+}
+
 /** The name to show for an item: its recorded site, or (before it was fetched) one made from the platform and domain. */
 export function siteLabel(item: Pick<Item, 'site' | 'platform' | 'domain'>): string {
   if (item.site !== '') return item.site;

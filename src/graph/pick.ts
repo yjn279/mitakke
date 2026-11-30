@@ -8,6 +8,8 @@ export type Target = {
   y: number;
   /** Radius on screen, in points */
   radius: number;
+  /** The node shrinks with the zoom below 1:1 (a sticker), so its radius shrinks with it */
+  shrinks?: boolean;
 };
 
 /** A point is shown at (x * scale + tx, y * scale + ty) */
@@ -22,7 +24,8 @@ export function hitTest(targets: Target[], x: number, y: number, view: ViewTrans
   let bestDistance = Infinity;
   for (const target of targets) {
     const distance = Math.hypot(target.x * view.scale + view.x - x, target.y * view.scale + view.y - y);
-    if (distance > target.radius + slop) continue;
+    const radius = target.shrinks ? target.radius * Math.min(1, view.scale) : target.radius;
+    if (distance > radius + slop) continue;
     if (distance < bestDistance || (distance === bestDistance && best !== null && target.id < best)) {
       best = target.id;
       bestDistance = distance;

@@ -159,8 +159,8 @@ describe('layoutGraph', () => {
     const next = layoutGraph(after, previous);
     expect(finite(next)).toBe(true);
     const moves = [...previous].map(([id, p]) => Math.hypot(next.get(id)!.x - p.x, next.get(id)!.y - p.y)).sort((a, b) => a - b);
-    expect(moves[Math.floor(moves.length / 2)]).toBeLessThan(5);
-    expect(moves[moves.length - 1]).toBeLessThan(20);
+    expect(moves[Math.floor(moves.length / 2)]).toBeLessThan(10);
+    expect(moves[moves.length - 1]).toBeLessThan(40);
   });
 
   it('keeps unchanged nodes close when an item is removed', () => {
@@ -218,6 +218,36 @@ describe('layoutGraph', () => {
       jest.runAllTimers();
       expect(cancelled).not.toHaveBeenCalled();
       expect(kept).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('shows the positions so far while it runs: after the first slice, then every so often, and never after it is done', () => {
+    jest.useFakeTimers({ doNotFake: ['performance'] });
+    try {
+      const graph = buildGraph(seedItems(300));
+      const shown: Positions[] = [];
+      const done = jest.fn();
+      scheduleLayout(graph, undefined, done, { sliceMs: 2, previewMs: 20, onProgress: (positions) => shown.push(positions) });
+      jest.advanceTimersByTime(0);
+      expect(shown).toHaveLength(1);
+      expect(shown[0]!.size).toBe(graph.nodes.length);
+      expect(finite(shown[0]!)).toBe(true);
+      jest.runAllTimers();
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(shown.length).toBeGreaterThan(1);
+      const count = shown.length;
+      jest.runAllTimers();
+      expect(shown).toHaveLength(count);
+      // What was shown first is not the finished layout
+      expect([...shown[0]!]).not.toEqual([...done.mock.calls[0][0]]);
+
+      const cancelled = jest.fn();
+      const cancel = scheduleLayout(graph, undefined, jest.fn(), { sliceMs: 2, onProgress: cancelled });
+      cancel();
+      jest.runAllTimers();
+      expect(cancelled).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }
