@@ -1,3 +1,5 @@
+import type { Item } from '../db';
+import { siteKeyOf, siteLabel } from '../lib/site';
 import type { Platform } from '../lib/url';
 import { palette } from './index';
 
@@ -10,9 +12,18 @@ function hash(text: string): number {
   return (h ^ (h >>> 15)) >>> 0;
 }
 
-/** The tag colour of a site: the platform's own colour for the four known ones, otherwise one of the site colours chosen by the domain. */
-export function siteColor({ platform, domain }: { platform: Platform; domain: string }): string {
+/**
+ * The colour of a site, decided by its name alone: the platform's own colour for the four known ones, otherwise one of
+ * the site colours chosen by the name without case and surrounding spaces. Every domain of one site name (`nasa.gov`
+ * and `science.nasa.gov` are both Nasa) therefore has one colour.
+ * Cards, filter tags and the graph all colour through this.
+ */
+export function colorOfSite(platform: Platform, name: string): string {
   if (platform !== 'web') return palette.platform[platform];
-  const key = domain.trim().toLowerCase().replace(/^www\./, '');
-  return palette.sites[hash(key) % palette.sites.length]!;
+  return palette.sites[hash(siteKeyOf(name)) % palette.sites.length]!;
+}
+
+/** The colour of the site an item belongs to (see `colorOfSite`). */
+export function siteColor(item: Pick<Item, 'site' | 'platform' | 'domain'>): string {
+  return colorOfSite(item.platform, siteLabel(item));
 }

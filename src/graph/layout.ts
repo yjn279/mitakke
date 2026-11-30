@@ -12,6 +12,10 @@ const TICKS = 220;
 const ALPHA_CARRIED = 0.12;
 const ALPHA_FRESH = 1;
 
+/** Space kept around a node, in layout units. An item's is half a sticker (38 pt) at the scale where the layout is 1:1. */
+const ITEM_RADIUS = 16;
+const HUB_RADIUS = 22;
+
 type SimNode = SimulationNodeDatum & { id: string; hub: boolean; weight: number };
 
 /** Hash a string to [0, 1) so new nodes start at reproducible, distinct spots. */
@@ -79,7 +83,7 @@ export function startLayout(graph: Graph, previous?: Positions): LayoutRun {
         .strength(0.6),
     )
     .force('charge', forceManyBody<SimNode>().strength((n) => (n.hub ? -140 - 6 * n.weight : -26)).distanceMax(400))
-    .force('collide', forceCollide<SimNode>((n) => (n.hub ? 14 : 7)))
+    .force('collide', forceCollide<SimNode>((n) => (n.hub ? HUB_RADIUS : ITEM_RADIUS)))
     // A gentle pull keeps separate groups from drifting apart.
     .force('x', forceX<SimNode>(0).strength(0.09))
     .force('y', forceY<SimNode>(0).strength(0.09))
@@ -112,21 +116,41 @@ export const SETTLE_MS = 800;
 /** Time spent computing before yielding to the screen */
 export const SLICE_MS = 8;
 
+/** How often a layout in progress is shown, in milliseconds */
+export const PREVIEW_MS = 400;
+
 /**
  * Computes the layout after the structure has settled, in short slices with the screen getting control in between.
- * Returns a function that cancels it; a cancelled layout never calls `onDone`. Callers cancel when the structure changes again.
+ * `onProgress` receives the positions as they are so far, after the first slice and then at most every `previewMs`,
+ * so that something can be drawn before the layout is done. It is never called after `onDone`.
+ * Returns a function that cancels it; a cancelled layout never calls `onDone` or `onProgress`. Callers cancel when the
+ * structure changes again.
  */
 export function scheduleLayout(
   graph: Graph,
   previous: Positions | undefined,
   onDone: (positions: Positions) => void,
-  { settleMs = SETTLE_MS, sliceMs = SLICE_MS } = {},
+  {
+    settleMs = SETTLE_MS,
+    sliceMs = SLICE_MS,
+    previewMs = PREVIEW_MS,
+    onProgress,
+  }: { settleMs?: number; sliceMs?: number; previewMs?: number; onProgress?: (positions: Positions) => void } = {},
 ): () => void {
   const run = startLayout(graph, previous);
   let timer: ReturnType<typeof setTimeout>;
+  let lastShown = -Infinity;
   const advance = () => {
-    if (run.step(sliceMs)) onDone(run.positions());
-    else timer = setTimeout(advance, 0);
+    if (run.step(sliceMs)) {
+      onDone(run.positions());
+      return;
+    }
+    const now = performance.now();
+    if (onProgress && now - lastShown >= previewMs) {
+      lastShown = now;
+      onProgress(run.positions());
+    }
+    timer = setTimeout(advance, 0);
   };
   timer = setTimeout(advance, previous ? settleMs : 0);
   return () => clearTimeout(timer);

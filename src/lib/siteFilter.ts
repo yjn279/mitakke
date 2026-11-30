@@ -1,7 +1,7 @@
 /** Filtering saved items by site (pure; no React Native / Expo). */
 
 import type { Item } from '../db';
-import { siteLabel } from './site';
+import { siteKeyOf, siteLabel } from './site';
 
 /** What decides the site of an item */
 type SiteItem = Pick<Item, 'site' | 'platform' | 'domain' | 'savedAt'>;
@@ -18,7 +18,7 @@ export type SiteOption<T extends SiteItem> = {
 
 /** The key that identifies a site: its name, ignoring case and surrounding spaces. */
 export function siteKey(item: SiteItem): string {
-  return siteLabel(item).trim().toLowerCase();
+  return siteKeyOf(siteLabel(item));
 }
 
 /** The sites among the items, the one with the most items first (equal counts by name). */

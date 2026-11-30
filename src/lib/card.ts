@@ -18,16 +18,16 @@ export function cardLook(item: Pick<Item, 'thumbnail'>, ratio: number | null): C
   return item.thumbnail !== '' && ratio !== null ? { kind: 'photo', ratio } : { kind: 'memo' };
 }
 
-/** The caption: the author, or the domain when there is none, then the saved date; `line` joins them */
+/**
+ * The caption: the author, or the domain when there is none, and the saved date.
+ * They are drawn apart so that a long source is cut short and the date always stays whole.
+ */
 export function cardCaption(
   item: Pick<Item, 'author' | 'domain' | 'savedAt'>,
   now: number,
   lang: Lang,
-): { source: string; date: string; line: string } {
-  const source = item.author !== '' ? item.author : item.domain;
-  const date = formatSavedDate(item.savedAt, now, lang);
-  // With no source, the date stands alone rather than after a dangling separator
-  return { source, date, line: source !== '' ? `${source} \u00b7 ${date}` : date };
+): { source: string; date: string } {
+  return { source: item.author !== '' ? item.author : item.domain, date: formatSavedDate(item.savedAt, now, lang) };
 }
 
 /** The line about a fetch that failed or is waiting to be retried; empty otherwise */

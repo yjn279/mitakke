@@ -4,7 +4,6 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@bacons/apple-targets": "5.0.0",
-    "@expo/vector-icons": "^15.0.2",
     "@shopify/react-native-skia": "2.14.0",
     "d3-force": "3.0.1",
     "expo": "~58.1.0",
