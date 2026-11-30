@@ -1,4 +1,5 @@
 import app from '../../app.json';
+import shareTarget from '../../targets/share/expo-target.config.json';
 import en from '../../locales/en.json';
 import ja from '../../locales/ja.json';
 import { en as enStrings } from './en';
@@ -32,6 +33,10 @@ describe('strings', () => {
 
   it('the name in app.json equals the display name in locales/en.json', () => {
     expect(app.expo.name).toBe(en.CFBundleDisplayName);
+  });
+
+  it('the share extension takes its display name from locales/ only', () => {
+    expect(shareTarget).not.toHaveProperty('displayName');
   });
 
   it('locales in app.json point to the ja and en files in locales/', () => {

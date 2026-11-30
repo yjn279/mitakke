@@ -1,8 +1,8 @@
-# ミタッケ / Mitakke
+# のりしろ / Norishiro
 
-見たものに、また会える。 / Get back to what you saw.
+記憶が、つながる。 / Your memories, connected.
 
-どのアプリで見たものも、共有ボタンから「ミタッケ」を選ぶだけで残せる iPhone アプリ。データは端末の中だけに保存する。
+どのアプリで見たものも、共有ボタンから「のりしろ」を選ぶだけで残せる iPhone アプリ。データは端末の中だけに保存する。
 
 ## 必要な環境
 
@@ -38,7 +38,7 @@ Expo Go には共有拡張も App Group も無いため、共有の取り込み�
 eas build -p ios --profile simulator
 ```
 
-成果物（`.app`）をシミュレータにインストールする。共有拡張は、Safari の共有ボタン → アプリの列の最後の「その他」→「編集」でミタッケを追加すると使える。
+成果物（`.app`）をシミュレータにインストールする。共有拡張は、Safari の共有ボタン → アプリの列の最後の「その他」→「編集」でのりしろを追加すると使える。
 
 ビルドの種類は `eas.json` の `simulator`（署名なし）と `production`。`.app` の中には、`PlugIns/share.appex`（bundle ID `com.yjn279.mitakke.share`）、本体と拡張の App Group `group.com.yjn279.mitakke` のエンタイトルメント、ライト・ダーク・tinted のアイコン、集約済みの `PrivacyInfo.xcprivacy` が入る。`eas init` や `eas build` が `app.json` に書き足した設定（`extra.eas.build.experimental` など）は消してからコミットする。
 
@@ -79,7 +79,7 @@ DB のスキーマは `src/db/sql.ts` の1か所にある。スキーマを変�
 
 ## 表示名と言語
 
-表示名の正は `locales/ja.json`（ミタッケ）と `locales/en.json`（Mitakke）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。共有拡張には Xcode のデバッグ用 dylib（`share.debug.dylib`・`__preview.dylib`）を入れない（`plugins/with-extension-no-debug-dylib.js`）。
+表示名の正は `locales/ja.json`（のりしろ）と `locales/en.json`（Norishiro）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。共有拡張には Xcode のデバッグ用 dylib（`share.debug.dylib`・`__preview.dylib`）を入れない（`plugins/with-extension-no-debug-dylib.js`）。
 
 ## オンボーディング
 

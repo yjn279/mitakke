@@ -1,7 +1,6 @@
 {
   "type": "share",
   "name": "share",
-  "displayName": "Mitakke",
   "deploymentTarget": "16.4",
   "entitlements": {}
 }
