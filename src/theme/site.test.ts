@@ -47,7 +47,7 @@ describe('siteColor', () => {
     const color = siteColor(web('News Example', 'news.example.org'));
     expect(siteColor(web('news example', 'news2.example.org'))).toBe(color);
     expect(siteColor(web('  NEWS EXAMPLE ', 'x.example'))).toBe(color);
-    for (const site of ['Note', 'ノート', 'The Extremely Long Site Name']) {
+    for (const site of ['Note', '\u30ce\u30fc\u30c8', 'The Extremely Long Site Name']) {
       expect(siteColor(web(` ${site.toUpperCase()}\t`, 'a.example'))).toBe(siteColor(web(site, 'b.example')));
     }
   });

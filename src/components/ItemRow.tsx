@@ -41,7 +41,7 @@ export function ItemRow({ item, index, look, now, onOpen, onDelete }: Props) {
     );
 
   const title = displayTitle(item);
-  const { date, line } = cardCaption(item, now, lang);
+  const { source, date } = cardCaption(item, now, lang);
   const kind = look.kind;
   const site = siteLabel(item);
   const fetchNote = cardFetchNote(item);
@@ -83,9 +83,16 @@ export function ItemRow({ item, index, look, now, onOpen, onDelete }: Props) {
                 style={[kind === 'photo' ? styles.photoTitle : styles.memoTitle, { color: palette.text }]}>
                 {title}
               </Text>
-              <Text numberOfLines={1} style={[styles.caption, { color: palette.textSecondary }]}>
-                {line}
-              </Text>
+              <View style={styles.captionRow}>
+                {source !== '' && (
+                  <Text numberOfLines={1} style={[styles.caption, styles.source, { color: palette.textSecondary }]}>
+                    {source}
+                  </Text>
+                )}
+                <Text numberOfLines={1} style={[styles.caption, styles.date, { color: palette.textSecondary }]}>
+                  {source !== '' ? ` \u00b7 ${date}` : date}
+                </Text>
+              </View>
               {fetchNote !== '' && (
                 <View style={styles.note}>
                   <SymbolView name="exclamationmark.circle" size={12} tintColor={palette.textSecondary} />
@@ -131,8 +138,11 @@ const styles = StyleSheet.create({
     fontSize: fontSize.memoTitle,
     lineHeight: fontSize.memoTitle * lineHeight.memoTitle,
   },
-  caption: { fontSize: fontSize.caption, marginTop: 6 },
-  note: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
+  captionRow: { flexDirection: 'row', marginTop: 6 },
+  caption: { fontSize: fontSize.caption },
+  source: { flexShrink: 1 },
+  date: { flexShrink: 0 },
+  note: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, marginTop: 6 },
   noteText: { flexShrink: 1 },
   tagPosition: { position: 'absolute', top: -10, right: 16, maxWidth: '75%' },
   tag: {

@@ -136,5 +136,5 @@ export const layout = {
 /** Edge length of an icon button (the minimum touch target) */
 export const iconButtonSize = 44;
 
-/** Thumbnail edge of the card shown over the graph */
-export const cardThumbnailSize = 56;
+/** The card shown over the graph: thumbnail edge, corner radius, and the round button that opens the post */
+export const graphCard = { thumbnail: 88, radius: 28, openButton: 52 };
