@@ -57,6 +57,11 @@ describe('public pages', () => {
     expect(path).toBe(`docs${new URL(url).pathname.replace('/mitakke', '')}index.html`);
   });
 
+  it.each(pages)('$path uses the current name only', ({ path }) => {
+    const text = read(path).replaceAll('https://github.com/yjn279/mitakke/issues', '');
+    expect(text).not.toMatch(/mitakke|\u30df\u30bf\u30c3\u30b1/i);
+  });
+
   it('has .nojekyll', () => {
     expect(() => readFileSync(join(root, 'docs/.nojekyll'))).not.toThrow();
   });
