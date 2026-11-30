@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     borderColor: palette.paper,
   },
   badgeLabel: { fontSize: fontSize.caption, fontWeight: '800' },
-  stepText: { flex: 1, fontFamily: font.round, fontSize: fontSize.photoTitle },
+  stepText: { flex: 1, fontFamily: font.round, fontSize: fontSize.sheetButton },
   replay: { height: layout.sheetButtonHeight, alignItems: 'center', justifyContent: 'center' },
   replayLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
   links: { overflow: 'hidden', borderRadius: radius.panel },
