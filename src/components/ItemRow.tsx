@@ -9,9 +9,11 @@ import { scheduleOnRN } from 'react-native-worklets';
 import type { Item } from '../db';
 import { lang, strings } from '../i18n';
 import { cardCaption, cardKind, cardTilt } from '../lib/card';
+import { siteLabel } from '../lib/site';
 import { displayTitle } from '../lib/title';
 import { thumbnailUri } from '../meta/thumbnails';
 import { border, font, fontSize, layout, lineHeight, palette, radius, shadow, spacing, tilt } from '../theme';
+import { siteColor } from '../theme/site';
 import { Shadowed } from './Shadowed';
 
 /** How far the card slides left to reveal Delete */
@@ -70,9 +72,10 @@ export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete
   const title = displayTitle(item);
   const { date, line } = cardCaption(item, now, lang);
   const kind = cardKind(item);
+  const site = siteLabel(item);
   const fetchNote = item.status === 'failed' ? strings.fetchFailed : item.status === 'retry' ? strings.fetchRetry : '';
   const label = strings.joinLabel(
-    [title, item.author, strings.platform[item.platform], date, fetchNote].filter(
+    [title, item.author, site, date, fetchNote].filter(
       (part) => part !== '',
     ),
   );
@@ -135,8 +138,8 @@ export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
               pointerEvents="none">
-              <Shadowed layers={shadow.label} borderRadius={radius.pill} backgroundColor={palette.platform[item.platform]} style={styles.tag}>
-                <Text style={[styles.tagLabel, { color: palette.text }]}>{strings.platform[item.platform]}</Text>
+              <Shadowed layers={shadow.label} borderRadius={radius.pill} backgroundColor={siteColor(item)} style={styles.tag}>
+                <Text numberOfLines={1} style={[styles.tagLabel, { color: palette.text }]}>{site}</Text>
               </Shadowed>
             </View>
           </View>
@@ -180,7 +183,7 @@ const styles = StyleSheet.create({
   caption: { fontSize: fontSize.caption, marginTop: 6 },
   note: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
   noteText: { flexShrink: 1 },
-  tagPosition: { position: 'absolute', top: -10, right: 16 },
+  tagPosition: { position: 'absolute', top: -10, right: 16, maxWidth: '75%' },
   tag: {
     paddingVertical: 3,
     paddingHorizontal: 11,

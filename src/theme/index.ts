@@ -29,6 +29,8 @@ export const palette = {
     instagram: '#CDB3FF',
     web: '#FFDD6B',
   } satisfies Record<Platform, string>,
+  /** Tag colours of sites other than the four known platforms; each has at least the contrast of the platform colours against `text` */
+  sites: ['#FFDD6B', '#FFA9C9', '#B5E48C', '#FFC48C', '#8EE3EF', '#E3A6F0', '#A9D6A0', '#E8B4A0'],
 };
 
 type Shadow = {
