@@ -1,18 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" fill="#F4F4F6"/>
-  <g stroke="#B4B6C4" stroke-width="28" stroke-linecap="round">
-    <line x1="473" y1="574" x2="193" y2="338"/>
-    <line x1="473" y1="574" x2="574" y2="159"/>
-    <line x1="473" y1="574" x2="826" y2="450"/>
-    <line x1="473" y1="574" x2="764" y2="854"/>
-    <line x1="473" y1="574" x2="238" y2="865"/>
-    <line x1="574" y1="159" x2="826" y2="450"/>
-    <line x1="764" y1="854" x2="238" y2="865"/>
-  </g>
-  <circle cx="193" cy="338" r="60" fill="#C4585C"/>
-  <circle cx="574" cy="159" r="49" fill="#5B6F8F"/>
-  <circle cx="826" cy="450" r="65" fill="#6F9B68"/>
-  <circle cx="764" cy="854" r="54" fill="#2F9A9A"/>
-  <circle cx="238" cy="865" r="49" fill="#A064AD"/>
-  <circle cx="473" cy="574" r="99" fill="#111114"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#FFFFFF"/><defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#2B2540" flood-opacity=".18"/></filter></defs>
+<g>
+<g transform="rotate(-6 360 600)" filter="url(#s)"><rect x="110" y="300" width="500" height="560" rx="22" fill="#8FC3FF"/></g>
+<g transform="rotate(5 640 430)" filter="url(#s)"><path d="M400 162Q400 140 422 140H878Q900 140 900 162V690L810 780H422Q400 780 400 758Z" fill="#FFDD6B"/>
+<path d="M400 162Q400 140 422 140H500V780H422Q400 780 400 758Z" fill="#FFF1A6"/>
+<path d="M900 690L810 780V712Q810 690 832 690Z" fill="#F0B83A"/>
+<line x1="500" y1="170" x2="500" y2="750" stroke="#fff" stroke-width="12" stroke-dasharray="26 22" stroke-linecap="round"/></g></g>
 </svg>

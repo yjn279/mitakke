@@ -1,8 +1,8 @@
-# ミタッケ / Mitakke
+# のりしろ / Norishiro
 
-見たものに、また会える。 / Get back to what you saw.
+記憶が、つながる。 / Your memories, connected.
 
-どのアプリで見たものも、共有ボタンから「ミタッケ」を選ぶだけで残せる iPhone アプリ。データは端末の中だけに保存する。
+どのアプリで見たものも、共有ボタンから「のりしろ」を選ぶだけで残せる iPhone アプリ。データは端末の中だけに保存する。
 
 ## 必要な環境
 
@@ -38,7 +38,7 @@ Expo Go には共有拡張も App Group も無いため、共有の取り込み�
 eas build -p ios --profile simulator
 ```
 
-成果物（`.app`）をシミュレータにインストールする。共有拡張は、Safari の共有ボタン → アプリの列の最後の「その他」→「編集」でミタッケを追加すると使える。
+成果物（`.app`）をシミュレータにインストールする。共有拡張は、Safari の共有ボタン → アプリの列の最後の「その他」→「編集」でのりしろを追加すると使える。
 
 ビルドの種類は `eas.json` の `simulator`（署名なし）と `production`。`.app` の中には、`PlugIns/share.appex`（bundle ID `com.yjn279.mitakke.share`）、本体と拡張の App Group `group.com.yjn279.mitakke` のエンタイトルメント、ライト・ダーク・tinted のアイコン、集約済みの `PrivacyInfo.xcprivacy` が入る。`eas init` や `eas build` が `app.json` に書き足した設定（`extra.eas.build.experimental` など）は消してからコミットする。
 
@@ -46,7 +46,8 @@ TestFlight への提出（`eas submit -p ios --profile production`）は、`eas.
 
 ## アイコンとスプラッシュ
 
-マークは、点が線でつながる星座。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `paper`（`#FFFFFF`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
+マークは、青い付箋に、のりしろの帯で黄色い付箋が貼られ、角がめくれる絵。ソースは `assets/icon/*.svg`（`icon-light`、同じ絵を暗い地に置いた `icon-dark`、灰色の濃淡だけの `icon-tinted`、背景を透明にしたスプラッシュ用の `splash-light`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、ライトのみ、背景色はテーマの `paper`（`#FFFFFF`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
+
 ## 共有の仕組み
 
 共有拡張（`targets/share/`、Swift）が URL を App Group `group.com.yjn279.mitakke` の `inbox/<UUID>.json` に1件1ファイルで書く。拡張は画面を持たない（`NSExtensionRequestHandling`）。保存の結果は触覚で知らせ、共有シートはそのまま閉じる。ビューコントローラの拡張だと、iOS が出す不透明な土台が閉じるときに画面を覆って滑るため。保存に失敗したときの文言は出ない。
@@ -79,7 +80,7 @@ DB のスキーマは `src/db/sql.ts` の1か所にある。スキーマを変�
 
 ## 表示名と言語
 
-表示名の正は `locales/ja.json`（ミタッケ）と `locales/en.json`（Mitakke）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。共有拡張には Xcode のデバッグ用 dylib（`share.debug.dylib`・`__preview.dylib`）を入れない（`plugins/with-extension-no-debug-dylib.js`）。
+表示名の正は `locales/ja.json`（のりしろ）と `locales/en.json`（Norishiro）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。共有拡張には Xcode のデバッグ用 dylib（`share.debug.dylib`・`__preview.dylib`）を入れない（`plugins/with-extension-no-debug-dylib.js`）。
 
 ## オンボーディング
 
