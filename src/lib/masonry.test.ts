@@ -3,7 +3,7 @@ import { assignColumns, clampRatio, columnWidth, estimateHeight, photoHeight, te
 const WIDTH = 171;
 const memo = (title: string, note = ''): CardShape => ({ kind: 'memo', title, note, ratio: 1 });
 const photo = (ratio: number, title = 'Title', note = ''): CardShape => ({ kind: 'photo', title, note, ratio });
-const japanese = (length: number) => 'あ'.repeat(length);
+const japanese = (length: number) => '\u3042'.repeat(length);
 
 describe('clampRatio', () => {
   it('keeps a ratio within 1:2 to 3:1', () => {
