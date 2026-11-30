@@ -1,5 +1,6 @@
 /** Fetches one item's metadata and decides its status. Requests and the thumbnail save come in as arguments (pure). */
 
+import { siteName } from '../lib/site';
 import { parseUrl, platformOf } from '../lib/url';
 import { ContentError, TransientError } from './errors';
 import { parseMeta } from './html';
@@ -42,6 +43,8 @@ export type MetaResult = {
    * retry: the network, a timeout, HTTP 5xx or 429 stopped it (retried at the next launch or return to the foreground).
    */
   status: 'ok' | 'failed' | 'retry';
+  /** Site name decided by `siteName` (never empty for a readable URL) */
+  site: string;
   /** Why it failed or retries, or why a part of an ok result is missing (for logging and reporting) */
   error: string | null;
 };
@@ -60,7 +63,10 @@ async function getOk(io: MetaIo, url: string, kind: BodyKind): Promise<FetchedPa
   throw page.status >= 500 || page.status === 429 ? new TransientError(error) : new ContentError(error);
 }
 
-async function lookup(url: string, io: MetaIo): Promise<{ found: Found; warning: string | null }> {
+async function lookup(
+  url: string,
+  io: MetaIo,
+): Promise<{ found: Found; warning: string | null; ogSiteName?: string | null }> {
   const host = parseUrl(url)?.host ?? '';
   switch (platformOf(host)) {
     case 'youtube': {
@@ -90,7 +96,8 @@ async function lookup(url: string, io: MetaIo): Promise<{ found: Found; warning:
     }
     case 'web': {
       const page = await getOk(io, fetchUrl(url), 'html');
-      return { found: { ...parseMeta(page.text, page.url), author: null }, warning: null };
+      const meta = parseMeta(page.text, page.url);
+      return { found: { ...meta, author: null }, warning: null, ogSiteName: meta.siteName };
     }
   }
 }
@@ -102,6 +109,7 @@ export function failedMeta(url: string, error: unknown): MetaResult {
     author: authorFromUrl(url),
     description: null,
     thumbnail: null,
+    site: siteName(url, null),
     status: 'failed',
     error: message(error),
   };
@@ -115,7 +123,8 @@ export function failedMeta(url: string, error: unknown): MetaResult {
 export async function resolveMeta(url: string, io: MetaIo, signal?: AbortSignal): Promise<MetaResult> {
   const result: MetaResult = { ...failedMeta(url, ''), status: 'ok', error: null };
   try {
-    const { found, warning } = await lookup(url, io);
+    const { found, warning, ogSiteName } = await lookup(url, io);
+    result.site = siteName(url, ogSiteName ?? null);
     result.title = found.title;
     result.author = found.author ?? result.author;
     result.description = found.description;

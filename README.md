@@ -68,7 +68,9 @@ TestFlight への提出（`eas submit -p ios --profile production`）は、`eas.
 
 状態は `pending`（取得待ち）・`ok`・`failed`・`retry`。HTTP エラー（5xx と 429 以外）、対象外の種類・大きすぎる・読めない文字コードの応答、主な取得元にタイトルが無い、サムネイルの保存の失敗のどれかで `failed` になり、一覧に「情報を取得できませんでした」と出る。通信の不通、時間切れ、HTTP 5xx・429 は `retry` になり、一覧に「情報の取得は、あとでやり直します」と出る。どちらもそれまでに取れた値は残す。取得は1件10秒で通信を中断し、同時に3件まで、本文は2MBまで（`src/meta/limits.ts`）。項目の追加のたびに `pending` を、起動時と前面に戻ったときに `pending` と `retry` を取得する。`failed` は同じ URL が再保存されたときに取り直す。サムネイルはアプリの Documents の `thumbnails/` に保存する（DB にはファイル名だけ）。
 
-DB のスキーマは `src/db/sql.ts` の1か所にある。スキーマを変えるときは、既存の DB を開ける移行処理を書く（`CREATE TABLE IF NOT EXISTS` は既存の表の変更を黙って飛ばす）。
+取得の結果を保存するとき、サイト名も `items.site` に記録する（`src/lib/site.ts`）。YouTube・X・TikTok・Instagram は固定の名前、それ以外は Web ページの `og:site_name`（`twitter:site` は使わない）、無ければドメインから決めた名前（`www.example.com` と `blog.example.co.jp` はどちらも `Example`）で、24 文字で打ち切る。取得の成功・失敗を問わず記録する。`site` が空の項目（取得前、または以前から保存してあるもの）は、`siteLabel` がプラットフォームとドメインから同じ規則で名前を決める。
+
+DB のスキーマは `src/db/sql.ts` の1か所にある。スキーマを変えるときは、既存の DB を開ける移行処理を書く（`CREATE TABLE IF NOT EXISTS` は既存の表の変更を黙って飛ばす）。`site` 列は `prepareDb`（`src/db/index.ts`）が、列が無い DB にだけ `ALTER TABLE` で足す。失敗は握りつぶさず、そのまま表面化させる。
 
 ## 一覧
 

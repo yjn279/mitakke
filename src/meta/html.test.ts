@@ -13,6 +13,7 @@ describe('parseMeta', () => {
       title: 'OG \u30bf\u30a4\u30c8\u30eb',
       description: '\u8aac\u660e\u6587',
       imageUrl: 'https://example.com/og.png',
+      siteName: null,
     });
   });
 
@@ -40,7 +41,7 @@ describe('parseMeta', () => {
     const twitter = '<meta name="twitter:title" content="TW"><meta name="twitter:image" content="/t.png"><title>T</title>';
     expect(parseMeta(twitter, page)).toMatchObject({ title: 'TW', imageUrl: 'https://example.com/t.png' });
     const plain = '<title>\n  Plain &amp; Title \n</title><meta name="description" content="D">';
-    expect(parseMeta(plain, page)).toEqual({ title: 'Plain & Title', description: 'D', imageUrl: null });
+    expect(parseMeta(plain, page)).toEqual({ title: 'Plain & Title', description: 'D', imageUrl: null, siteName: null });
   });
 
   it('HTML with nothing gives all null', () => {
@@ -48,12 +49,26 @@ describe('parseMeta', () => {
       title: null,
       description: null,
       imageUrl: null,
+      siteName: null,
     });
     expect(parseMeta('', page).title).toBeNull();
   });
 
   it('an empty content counts as missing and moves on', () => {
     expect(parseMeta('<meta property="og:title" content=""><title>T</title>', page).title).toBe('T');
+  });
+});
+
+describe('parseMeta site name', () => {
+  it('reads og:site_name, in either attribute order and with character references', () => {
+    expect(parseMeta('<meta property="og:site_name" content="Example Blog">', page).siteName).toBe('Example Blog');
+    expect(parseMeta('<meta content="Example Blog" property="og:site_name">', page).siteName).toBe('Example Blog');
+    expect(parseMeta('<meta property="og:site_name" content="  Q&amp;A &#x2F; Notes ">', page).siteName).toBe('Q&A / Notes');
+  });
+
+  it('whitespace only counts as none, and twitter:site is not used', () => {
+    expect(parseMeta('<meta property="og:site_name" content="   ">', page).siteName).toBeNull();
+    expect(parseMeta('<meta name="twitter:site" content="@example">', page).siteName).toBeNull();
   });
 });
 

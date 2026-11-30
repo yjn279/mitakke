@@ -46,6 +46,7 @@ describe('resolveMeta', () => {
       description: null,
       thumbnail: 'thumb.jpg',
       status: 'ok',
+      site: 'YouTube',
       error: null,
     });
     expect(saved).toEqual(['https://i.ytimg.com/vi/x/hqdefault.jpg']);
@@ -104,6 +105,20 @@ describe('resolveMeta', () => {
     expect((await resolveMeta(YT, io({ [YT_OEMBED]: ok('{}') }))).status).toBe('failed');
     const web = 'https://example.com/';
     expect((await resolveMeta(web, io({ [web]: ok('<html></html>', web) }))).status).toBe('failed');
+  });
+
+  it('the site is recorded for success and failure: og:site_name, else the domain, else the fixed name', async () => {
+    const web = 'https://www.example.com/a';
+    const named = await resolveMeta(web, io({ [web]: ok('<title>T</title><meta property="og:site_name" content="My Blog">', web) }));
+    expect(named).toMatchObject({ status: 'ok', site: 'My Blog' });
+    const unnamed = await resolveMeta(web, io({ [web]: ok('<title>T</title>', web) }));
+    expect(unnamed).toMatchObject({ status: 'ok', site: 'Example' });
+    // A page without a title fails, but its og:site_name is still kept
+    const noTitle = await resolveMeta(web, io({ [web]: ok('<meta property="og:site_name" content="My Blog">', web) }));
+    expect(noTitle).toMatchObject({ status: 'failed', site: 'My Blog' });
+    expect(await resolveMeta(web, io({ [web]: new Error('offline') }))).toMatchObject({ status: 'retry', site: 'Example' });
+    expect(await resolveMeta(YT, io({ [YT_OEMBED]: new Error('offline') }))).toMatchObject({ status: 'retry', site: 'YouTube' });
+    expect(failedMeta('https://blog.example.co.jp/', 'x').site).toBe('Example');
   });
 
   it('broken JSON is failed', async () => {
