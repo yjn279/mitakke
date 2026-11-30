@@ -1,3 +1,4 @@
+import type { CardLook } from './card';
 import { border, fontSize, layout, lineHeight, spacing } from '../theme';
 
 /** Width / height of a photo, kept within the range the cards allow */
@@ -48,13 +49,10 @@ const CAPTION_LINE = fontSize.caption * 1.25;
 /** Space above the caption */
 const CAPTION_GAP = 6;
 
-export type CardShape = {
-  kind: 'photo' | 'memo';
+export type CardShape = CardLook & {
   title: string;
   /** The line about a failed or pending fetch; empty when there is none */
   note: string;
-  /** Width / height of the photo; unused for a memo */
-  ratio: number;
 };
 
 /** The height of a card, from its content, including the gap above it. Photos follow their ratio and memos the length of the title. */

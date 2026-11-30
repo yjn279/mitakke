@@ -8,6 +8,7 @@ export const ja = {
   searchPlaceholder: '検索、またはリンクを貼り付け',
   save: '保存',
   delete: '削除',
+  cancel: 'キャンセル',
   noMatches: '見つかりませんでした',
   viewCards: 'カード',
   viewConnections: 'つながり',

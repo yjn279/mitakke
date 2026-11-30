@@ -1,7 +1,7 @@
 import { assignColumns, clampRatio, columnWidth, estimateHeight, photoHeight, textLines, type CardShape } from './masonry';
 
 const WIDTH = 171;
-const memo = (title: string, note = ''): CardShape => ({ kind: 'memo', title, note, ratio: 1 });
+const memo = (title: string, note = ''): CardShape => ({ kind: 'memo', title, note });
 const photo = (ratio: number, title = 'Title', note = ''): CardShape => ({ kind: 'photo', title, note, ratio });
 const japanese = (length: number) => '\u3042'.repeat(length);
 

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { Item } from '../db';
-import { cardFetchNote, cardKind } from '../lib/card';
+import { cardFetchNote, cardLook } from '../lib/card';
 import { assignColumns, columnWidth, estimateHeight } from '../lib/masonry';
 import { displayTitle } from '../lib/title';
 import { thumbnailRatio } from '../meta/imageRatio';
@@ -12,15 +12,12 @@ import { ItemRow } from './ItemRow';
 type Props = {
   items: Item[];
   now: number;
-  /** The item whose Delete action is revealed. Only one card is open at a time. */
-  openId: string | null;
-  onOpenChange: (id: string | null) => void;
   onOpen: (url: string) => void;
   onDelete: (id: string) => void;
 };
 
 /** The cards in two columns of varying height. Each card goes to the lower column, in the shown order. */
-export function ItemColumns({ items, now, openId, onOpenChange, onOpen, onDelete }: Props) {
+export function ItemColumns({ items, now, onOpen, onDelete }: Props) {
   const { width: screenWidth } = useWindowDimensions();
   const columns = useMemo(() => {
     const width = columnWidth(screenWidth);
@@ -28,10 +25,9 @@ export function ItemColumns({ items, now, openId, onOpenChange, onOpen, onDelete
       items.map((item) =>
         estimateHeight(
           {
-            kind: cardKind(item),
+            ...cardLook(item, thumbnailRatio(item.thumbnail)),
             title: displayTitle(item),
             note: cardFetchNote(item),
-            ratio: thumbnailRatio(item.thumbnail),
           },
           width,
         ),
@@ -50,10 +46,8 @@ export function ItemColumns({ items, now, openId, onOpenChange, onOpen, onDelete
                 key={item.id}
                 item={item}
                 index={position}
-                ratio={thumbnailRatio(item.thumbnail)}
+                look={cardLook(item, thumbnailRatio(item.thumbnail))}
                 now={now}
-                open={openId === item.id}
-                onOpenChange={(isOpen) => onOpenChange(isOpen ? item.id : null)}
                 onOpen={onOpen}
                 onDelete={onDelete}
               />

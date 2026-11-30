@@ -70,7 +70,6 @@ export default function HomeScreen() {
   const [version, setVersion] = useState(0);
   const [input, setInput] = useState('');
   const [loaded, setLoaded] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
 
   // A URL is something to save; anything else is a search term.
@@ -282,14 +281,11 @@ export default function HomeScreen() {
             <ScrollView
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
-              onScrollBeginDrag={() => setOpenId(null)}
               contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}>
               {items.length > 0 ? (
                 <ItemColumns
                   items={items}
                   now={now}
-                  openId={openId}
-                  onOpenChange={setOpenId}
                   onOpen={open}
                   onDelete={remove}
                 />

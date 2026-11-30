@@ -6,14 +6,13 @@ import { thumbnailUri } from './thumbnails';
 
 /** How much of the start of a file is read to find its size */
 const HEADER_BYTES = 256 * 1024;
-/** Ratio used for a photo whose size cannot be read */
-const UNKNOWN_RATIO = 1;
 
-const known = new Map<string, number>();
+/** Width / height of each thumbnail read so far; null when the file is missing or its size cannot be read */
+const known = new Map<string, number | null>();
 
-/** The ratio of a saved thumbnail, once it has been read by `loadRatios`; the unknown ratio before that */
-export function thumbnailRatio(name: string): number {
-  return known.get(name) ?? UNKNOWN_RATIO;
+/** The ratio of a saved thumbnail once `loadRatios` has read it; null when it is unknown, missing or unreadable */
+export function thumbnailRatio(name: string): number | null {
+  return known.get(name) ?? null;
 }
 
 /** Reads the size of each thumbnail from the start of its file (never the whole image), once per file. */
@@ -22,15 +21,13 @@ export async function loadRatios(names: string[]): Promise<void> {
     if (known.has(name)) continue;
     const file = new File(thumbnailUri(name));
     if (!file.exists) {
-      console.warn(`Thumbnail ${name} is missing`);
-      known.set(name, UNKNOWN_RATIO);
+      known.set(name, null);
       continue;
     }
     const handle = file.open(FileMode.ReadOnly);
     try {
       const size = imageSize(await handle.readBytes(HEADER_BYTES));
-      if (!size) console.warn(`Could not read the size of thumbnail ${name}`);
-      known.set(name, size ? clampRatio(size.width, size.height) : UNKNOWN_RATIO);
+      known.set(name, size ? clampRatio(size.width, size.height) : null);
     } finally {
       handle.close();
     }

@@ -8,9 +8,14 @@ export function cardTilt(index: number): number {
   return tilt.card[index % tilt.card.length];
 }
 
-/** An item with a thumbnail is a photo sticker; one without (including one still waiting to be fetched) is a white memo */
-export function cardKind(item: Pick<Item, 'thumbnail'>): 'photo' | 'memo' {
-  return item.thumbnail !== '' ? 'photo' : 'memo';
+export type CardLook = { kind: 'photo'; ratio: number } | { kind: 'memo' };
+
+/**
+ * An item whose thumbnail has a readable size is a photo sticker (with that width / height ratio).
+ * Anything else is a white memo: an item without a thumbnail (including one still waiting to be fetched), or one whose photo cannot be read.
+ */
+export function cardLook(item: Pick<Item, 'thumbnail'>, ratio: number | null): CardLook {
+  return item.thumbnail !== '' && ratio !== null ? { kind: 'photo', ratio } : { kind: 'memo' };
 }
 
 /** The caption: the author, or the domain when there is none, then the saved date; `line` joins them */

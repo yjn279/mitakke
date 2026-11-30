@@ -1,4 +1,4 @@
-import { cardCaption, cardFetchNote, cardKind, cardTilt } from './card';
+import { cardCaption, cardFetchNote, cardLook, cardTilt } from './card';
 import { strings } from '../i18n';
 
 describe('cardTilt', () => {
@@ -7,13 +7,17 @@ describe('cardTilt', () => {
   });
 });
 
-describe('cardKind', () => {
-  it('is a photo with a thumbnail', () => {
-    expect(cardKind({ thumbnail: 'a.jpg' })).toBe('photo');
+describe('cardLook', () => {
+  it('is a photo with a thumbnail whose size is known', () => {
+    expect(cardLook({ thumbnail: 'a.jpg' }, 1.5)).toEqual({ kind: 'photo', ratio: 1.5 });
   });
 
-  it('is a memo without one, including while waiting to be fetched', () => {
-    expect(cardKind({ thumbnail: '' })).toBe('memo');
+  it('is a memo without a thumbnail, including while waiting to be fetched', () => {
+    expect(cardLook({ thumbnail: '' }, null)).toEqual({ kind: 'memo' });
+  });
+
+  it('is a memo when the photo cannot be read', () => {
+    expect(cardLook({ thumbnail: 'a.jpg' }, null)).toEqual({ kind: 'memo' });
   });
 });
 

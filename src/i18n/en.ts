@@ -10,6 +10,7 @@ export const en: typeof ja = {
   searchPlaceholder: 'Search, or paste a link',
   save: 'Save',
   delete: 'Delete',
+  cancel: 'Cancel',
   noMatches: 'No matches',
   viewCards: 'Cards',
   viewConnections: 'Connections',
