@@ -46,6 +46,8 @@ export function ItemRow({ item, index, look, now, query, onOpen, onDelete }: Pro
   const title = displayTitle(item);
   const { source, date } = cardCaption(item, now, lang);
   const kind = look.kind;
+  const titleStyle = kind === 'photo' ? styles.photoTitle : styles.memoTitle;
+  const titleSize = kind === 'photo' ? fontSize.photoTitle : fontSize.memoTitle;
   const site = siteLabel(item);
   const fetchNote = cardFetchNote(item);
   const label = strings.joinLabel(
@@ -81,14 +83,18 @@ export function ItemRow({ item, index, look, now, query, onOpen, onDelete }: Pro
               />
             )}
             <View style={kind === 'photo' ? styles.photoCaption : undefined}>
-              <Text
-                numberOfLines={layout.titleLines[kind]}
-                style={[kind === 'photo' ? styles.photoTitle : styles.memoTitle, { color: palette.text }]}>
-                {highlightSegments(title, query).map(({ text, match }, i) => (
-                  <Text key={i} style={match ? { backgroundColor: palette.accent } : undefined}>
-                    {text}
-                  </Text>
-                ))}
+              <Text numberOfLines={layout.titleLines[kind]} style={[titleStyle, { color: palette.text }]}>
+                {highlightSegments(title, query).map(({ text, match }, i) =>
+                  match ? (
+                    // A marker band over the lower part of the letters, as drawn on paper. An inline view sits on the baseline, so it is moved down by the descent.
+                    <View key={i} style={{ transform: [{ translateY: titleSize * 0.25 }] }}>
+                      <View style={styles.markerBand} />
+                      <Text style={[titleStyle, { color: palette.text }]}>{text}</Text>
+                    </View>
+                  ) : (
+                    <Text key={i}>{text}</Text>
+                  ),
+                )}
               </Text>
               <View style={styles.captionRow}>
                 {source !== '' && (
@@ -144,6 +150,14 @@ const styles = StyleSheet.create({
     fontFamily: font.round,
     fontSize: fontSize.memoTitle,
     lineHeight: fontSize.memoTitle * lineHeight.memoTitle,
+  },
+  markerBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: '18%',
+    height: '38%',
+    backgroundColor: palette.accent,
   },
   captionRow: { flexDirection: 'row', marginTop: 6 },
   caption: { fontSize: fontSize.caption },
