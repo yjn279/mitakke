@@ -1,26 +1,32 @@
 import { Stack } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
-import { Onboarding } from '../components/Onboarding';
+import { Tutorial } from '../components/Tutorial';
+import { TutorialContext } from '../components/TutorialContext';
+import { shouldAutoShow } from '../lib/tutorial';
 
 const ONBOARDED_KEY = 'onboarded';
 
 export default function RootLayout() {
   // Read synchronously so the first frame is already the right screen.
-  const [onboarded, setOnboarded] = useState(() => Storage.getItemSync(ONBOARDED_KEY) === '1');
+  const [tutorialOpen, setTutorialOpen] = useState(() => shouldAutoShow(Storage.getItemSync(ONBOARDED_KEY)));
+  const context = useMemo(() => ({ open: () => setTutorialOpen(true) }), []);
 
+  // The home screen is not mounted while the tutorial is open, so that nothing but the tutorial imports what the share extension saved.
   const finish = () => {
     Storage.setItemSync(ONBOARDED_KEY, '1');
-    setOnboarded(true);
+    setTutorialOpen(false);
   };
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" />
-      {onboarded ? <Stack screenOptions={{ headerShown: false }} /> : <Onboarding onDone={finish} />}
+      <TutorialContext.Provider value={context}>
+        {tutorialOpen ? <Tutorial onDone={finish} /> : <Stack screenOptions={{ headerShown: false }} />}
+      </TutorialContext.Provider>
     </GestureHandlerRootView>
   );
 }

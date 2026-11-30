@@ -43,13 +43,42 @@ describe('strings', () => {
     expect(app.expo.locales).toEqual({ ja: './locales/ja.json', en: './locales/en.json' });
   });
 
-  it('the onboarding has three pages, a hint and a button, and names the app from its display name', () => {
-    expect(jaStrings.onboarding.pages).toHaveLength(3);
-    expect(enStrings.onboarding.pages).toHaveLength(3);
-    expect(jaStrings.onboarding.pages[0]).toBe(`\u6c17\u306b\u306a\u3063\u305f\u3089\u3001\u5171\u6709\u30dc\u30bf\u30f3\u304b\u3089${ja.CFBundleDisplayName}\u3078\u3002`);
-    expect(enStrings.onboarding.pages[0]).toBe(`Saw something? Tap Share, then ${en.CFBundleDisplayName}.`);
-    expect(jaStrings.onboarding.start).toBe('\u306f\u3058\u3081\u308b');
-    expect(enStrings.onboarding.start).toBe('Get Started');
+  it('the tutorial texts match the plan', () => {
+    expect(jaStrings.tutorial).toEqual({
+      introTitle: '\u3069\u306e\u30a2\u30d7\u30ea\u304b\u3089\u3067\u3082\u300c\u5171\u6709\u300d\u3067\u3053\u3053\u306b\u8cbc\u308c\u307e\u3059',
+      introNote: '\u6700\u521d\u306b1\u56de\u3060\u3051\u8a2d\u5b9a\uff08\u7d0430\u79d2\uff09',
+      start: '\u59cb\u3081\u308b',
+      later: '\u3042\u3068\u3067',
+      sampleTag: '\u898b\u672c',
+      tryTag: '\u672c\u756a',
+      tryFlow: `\u5171\u6709 \u2192 ${ja.CFBundleDisplayName}`,
+      tryTitle: '\u30ea\u30f3\u30af\u3092\u5171\u6709\u3057\u3066\u3001\u5b9f\u969b\u306b1\u56de\u8cbc\u3063\u3066\u307f\u3088\u3046',
+      tryButton: '\u5171\u6709\u3057\u3066\u307f\u308b',
+      doneTitle: '\u3067\u304d\u305f\uff01',
+      doneNote: '\u3053\u308c\u304b\u3089\u306f\u3001\u6c17\u306b\u306a\u3063\u305f\u3089\u300c\u5171\u6709\u300d\u3067\u30da\u30bf\u30c3\u3068\u3002',
+      home: '\u30db\u30fc\u30e0\u3078',
+    });
+    expect(enStrings.tutorial).toEqual({
+      introTitle: 'From any app, tap Share to stick it here',
+      introNote: 'One-time setup (about 30 sec)',
+      start: 'Start',
+      later: 'Later',
+      sampleTag: 'Sample',
+      tryTag: 'Try it',
+      tryFlow: `Share \u2192 ${en.CFBundleDisplayName}`,
+      tryTitle: 'Share a link and stick it once',
+      tryButton: 'Share it',
+      doneTitle: 'Done!',
+      doneNote: 'From now on, just tap Share whenever something catches your eye.',
+      home: 'Go to Home',
+    });
+  });
+
+  it('the entrances to the tutorial have their texts', () => {
+    expect(jaStrings.emptyHowTo).toBe('\u3084\u308a\u65b9\u3092\u898b\u308b\uff08\u7d0430\u79d2\uff09');
+    expect(enStrings.emptyHowTo).toBe('See how (30 sec)');
+    expect(jaStrings.about.replay).toBe('\u3082\u3046\u4e00\u5ea6\u3084\u308a\u65b9\u3092\u898b\u308b');
+    expect(enStrings.about.replay).toBe('See how again');
   });
 
   it('the home header and the search field use the plain wording', () => {

@@ -4,6 +4,7 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 
 import { lang, strings } from '../i18n';
 import { pagesFor } from '../lib/links';
+import { useTutorial } from './TutorialContext';
 import { fontSize, iconButtonSize, radius, spacing, palette } from '../theme';
 
 const VERSION = Constants.expoConfig?.version;
@@ -13,6 +14,7 @@ if (!VERSION) throw new Error('version is missing from the app config');
 export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const pages = pagesFor(lang);
   const about = strings.about;
+  const tutorial = useTutorial();
 
   const link = (label: string, url: string) => (
     <Pressable
@@ -45,6 +47,12 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
             {`${index + 1}. ${step}`}
           </Text>
         ))}
+        <Pressable
+          onPress={tutorial.open}
+          accessibilityRole="button"
+          style={[styles.row, { backgroundColor: palette.accent }]}>
+          <Text style={[styles.body, { color: palette.onAccent }]}>{about.replay}</Text>
+        </Pressable>
         <View style={styles.links}>
           {link(about.privacy, pages.privacy)}
           {link(about.support, pages.support)}
