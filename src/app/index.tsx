@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -18,6 +20,7 @@ import { importInbox } from '../inbox/import';
 import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
+import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
 import { newId } from '../lib/uuid';
 import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
 
@@ -29,8 +32,22 @@ const VIEWS = [
 /** How long after opening a page further opens are ignored, in milliseconds */
 const OPEN_COOLDOWN_MS = 1500;
 
+const SEEDED_KEY = 'seeded';
+
 function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/** On Expo Go only, registers the sample URLs once into an empty list; metadata is fetched like any other item. */
+async function seedSamples(db: Awaited<ReturnType<typeof getDb>>) {
+  const [row] = await db.getAllAsync<{ count: number }>('SELECT COUNT(*) AS count FROM items');
+  const seeded = Storage.getItemSync(SEEDED_KEY) === '1';
+  if (!shouldSeed(Constants.executionEnvironment, seeded, row.count)) return;
+  const now = Date.now();
+  for (const [i, url] of SAMPLE_URLS.entries()) {
+    await saveItem(db, { id: newId(), url, text: '', savedAt: now - i * 1000 });
+  }
+  Storage.setItemSync(SEEDED_KEY, '1');
 }
 
 export default function HomeScreen() {
@@ -80,6 +97,7 @@ export default function HomeScreen() {
         const db = await getDb();
         const report = await importInbox(db);
         messages.push(...report.failures.map(strings.importFailed));
+        await seedSamples(db);
       } catch (e) {
         messages.push(describe(e));
       }
