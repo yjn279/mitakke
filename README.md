@@ -87,9 +87,10 @@ DB のスキーマは `src/db/sql.ts` の1か所にある。スキーマを変�
 
 表示名の正は `locales/ja.json`（のりしろ）と `locales/en.json`（Norishiro）。本体の表示名は `app.json` の `locales` から、共有拡張の表示名は `plugins/with-extension-display-names.js` が prebuild の中で同じファイルから作る（`targets/share/*.lproj` は生成物で、コミットしない）。共有拡張には Xcode のデバッグ用 dylib（`share.debug.dylib`・`__preview.dylib`）を入れない（`plugins/with-extension-no-debug-dylib.js`）。
 
-## オンボーディング
+## 初回チュートリアル
 
-初めて開いたときだけ、3画面（各1文。1画面目には共有シートに見当たらないときの補足）を横にめくって読む。最後の画面の「はじめる」を押すと完了を `expo-sqlite/kv-store` の `onboarded` に記録してホームへ進む。次の起動からは出ない。表示の切り替えは `src/app/_layout.tsx`、画面は `src/components/Onboarding.tsx`。データを消す（アプリを入れ直す）と再び出る。
+kv（`expo-sqlite/kv-store`）の `onboarded` が `'1'` でないときだけ、起動時にホームの代わりにチュートリアルが出る（導入 → 設定1/3「その他」→ 2/3「編集」→ 3/3「＋と ✓」→ 本番 → できた。`src/components/Tutorial.tsx`、設定の3画面は iOS の共有の画面を簡略にした見本の上に暗い幕と穴を重ねたスポットライト（`src/components/TutorialSetup.tsx`。穴は見本の部品の実測の位置から作る。`src/lib/spotlight.ts`）で、「とばす」で本番に進み、穴を押すと「次へ」と同じ。画面の移り変わり・自動で出す条件・取り込みを走らせる条件は純粋関数 `src/lib/tutorial.ts`）。`onboarded` を書くのは導入と本番の「あとで」と、できたの「ホームへ」だけ。既存の利用者（`onboarded` が記録済み）には自動で出さず、情報シートの「もう一度やり方を見る」と空の状態の「やり方を見る」からいつでも最初から開ける（`src/components/TutorialContext.ts`。開いている間はホームを描かない）。
+本番の「共有してみる」は `Share.share` でサポートページのリンクを渡して共有シートを開く。結果の `activityType` が共有拡張（`com.yjn279.mitakke.share`）のときだけ、アプリが前面のままでも取り込み（`importInbox`）を走らせ、取り込めた件数が1以上なら「できた！」になる。ほかの項目を選んだときと閉じただけのときは何もしない。Expo Go は共有拡張が無く取り込みも止まっているので完了しない（「あとで」で抜ける）。
 
 ## 情報
 
@@ -108,8 +109,8 @@ DB のスキーマは `src/db/sql.ts` の1か所にある。スキーマを変�
 ## ディレクトリ構成
 
 ```
-src/app/        ルート（ホーム。初回だけオンボーディングを先に出す）
-src/components/ 2列のカード（長押しで削除）・サイトの札の列・空の状態・オンボーディング・情報シート・つながりの描画と操作・つながりの下端のカード
+src/app/        ルート（ホーム。初回だけチュートリアルを先に出す）
+src/components/ 2列のカード（長押しで削除）・サイトの札の列・空の状態・初回チュートリアル・情報シート・つながりの描画と操作・つながりの下端のカード
 src/graph/      つながりの組み立て・配置・画面合わせ・ズームと移動の範囲・当たり判定・強調する集合・ラベルの選択・シールにする項目の選択（純粋な関数）
 src/db/         SQLite のスキーマ・登録・検索・削除
 src/inbox/      inbox の検証と取り込み

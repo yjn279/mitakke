@@ -21,6 +21,8 @@ export const palette = {
   scrim: 'rgba(43, 37, 64, .74)',
   /** The green + of the share sheet samples */
   mockGreen: '#34C759',
+  /** The blue ✓ of the share screen samples */
+  mockBlue: '#0A84FF',
   /** Used only for tags and photos' stand-ins */
   platform: {
     youtube: '#FF9A86',
@@ -138,3 +140,14 @@ export const iconButtonSize = 44;
 
 /** The card shown over the graph: thumbnail edge, corner radius, and the round button that opens the post */
 export const graphCard = { thumbnail: 88, radius: 28, openButton: 52 };
+
+/** The spotlight of the setup screens. The samples are drawn at `referenceWidth` and scaled to the screen width. */
+export const spotlight = {
+  referenceWidth: 402,
+  /** How much larger than the target the hole is, and the corner radius of a square hole */
+  pad: 8,
+  radius: 18,
+  rim: 3,
+  moveMs: 280,
+  numberSize: 26,
+};
