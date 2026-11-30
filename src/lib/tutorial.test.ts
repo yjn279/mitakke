@@ -1,8 +1,21 @@
-import { nextStep, shouldAutoShow, shouldImportAfterShare, SHARE_EXTENSION_ACTIVITY } from './tutorial';
+import { SETUP_STEPS, nextStep, shouldAutoShow, shouldImportAfterShare, SHARE_EXTENSION_ACTIVITY } from './tutorial';
 
 describe('nextStep', () => {
-  it('start goes from the intro to the try', () => {
-    expect(nextStep('intro', { type: 'start' })).toBe('try');
+  it('start goes from the intro to the first setup screen, and next walks through all three to the try', () => {
+    expect(nextStep('intro', { type: 'start' })).toBe('setup1');
+    expect(nextStep('setup1', { type: 'next' })).toBe('setup2');
+    expect(nextStep('setup2', { type: 'next' })).toBe('setup3');
+    expect(nextStep('setup3', { type: 'next' })).toBe('try');
+  });
+
+  it('skip goes from any setup screen to the try', () => {
+    for (const step of SETUP_STEPS) expect(nextStep(step, { type: 'skip' })).toBe('try');
+  });
+
+  it('skip and next do nothing outside the setup screens', () => {
+    expect(nextStep('intro', { type: 'next' })).toBe('intro');
+    expect(nextStep('try', { type: 'skip' })).toBe('try');
+    expect(nextStep('done', { type: 'next' })).toBe('done');
   });
 
   it('later ends the tutorial from the intro and from the try', () => {
@@ -24,6 +37,7 @@ describe('nextStep', () => {
     expect(nextStep('intro', { type: 'imported', count: 1 })).toBe('intro');
     expect(nextStep('intro', { type: 'home' })).toBe('intro');
     expect(nextStep('try', { type: 'start' })).toBe('try');
+    expect(nextStep('setup1', { type: 'later' })).toBe('setup1');
     expect(nextStep('done', { type: 'later' })).toBe('done');
     expect(nextStep('done', { type: 'imported', count: 1 })).toBe('done');
   });
