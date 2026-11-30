@@ -111,6 +111,7 @@ export function Tutorial({ onDone }: { onDone: () => void }) {
                     index={0}
                     look={cardLook(saved, thumbnailRatio(saved.thumbnail))}
                     now={now}
+                    query=""
                     onOpen={() => {}}
                     onDelete={() => {}}
                   />

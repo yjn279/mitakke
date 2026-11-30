@@ -12,12 +12,14 @@ import { ItemRow } from './ItemRow';
 type Props = {
   items: Item[];
   now: number;
+  /** The search term, whose matches are marked in the titles */
+  query: string;
   onOpen: (url: string) => void;
   onDelete: (id: string) => void;
 };
 
 /** The cards in two columns of varying height. Each card goes to the lower column, in the shown order. */
-export function ItemColumns({ items, now, onOpen, onDelete }: Props) {
+export function ItemColumns({ items, now, query, onOpen, onDelete }: Props) {
   const { width: screenWidth } = useWindowDimensions();
   const columns = useMemo(() => {
     const width = columnWidth(screenWidth);
@@ -48,6 +50,7 @@ export function ItemColumns({ items, now, onOpen, onDelete }: Props) {
                 index={position}
                 look={cardLook(item, thumbnailRatio(item.thumbnail))}
                 now={now}
+                query={query}
                 onOpen={onOpen}
                 onDelete={onDelete}
               />

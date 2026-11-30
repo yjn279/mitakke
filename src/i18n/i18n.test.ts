@@ -11,9 +11,13 @@ describe('strings', () => {
     expect(Object.keys(enStrings.platform).sort()).toEqual(Object.keys(jaStrings.platform).sort());
   });
 
-  it('the empty state names the app from its display name', () => {
-    expect(jaStrings.emptyShare).toContain(ja.CFBundleDisplayName);
-    expect(enStrings.emptyShare).toContain(en.CFBundleDisplayName);
+  it('the empty state texts match the plan', () => {
+    expect(jaStrings.emptyTitle).toBe('\u898b\u305f\u3082\u306e\u3092\u3001\u3053\u3053\u306b\u8cbc\u3063\u3066\u3044\u3053\u3046');
+    expect(enStrings.emptyTitle).toBe('Stick what you see here');
+    expect(jaStrings.emptyFlow.join(' \u2192 ')).toBe(`\u5171\u6709 \u2192 ${ja.CFBundleDisplayName}`);
+    expect(enStrings.emptyFlow.join(' \u2192 ')).toBe(`Share \u2192 ${en.CFBundleDisplayName}`);
+    expect(jaStrings.emptyPaste).toBe('\u30ea\u30f3\u30af\u3092\u4e0a\u306e\u6b04\u306b\u8cbc\u3063\u3066\u3082\u8ffd\u52a0\u3067\u304d\u307e\u3059');
+    expect(enStrings.emptyPaste).toBe('You can also paste a link above');
   });
 
   it('ja and en have the same keys', () => {
@@ -88,6 +92,18 @@ describe('strings', () => {
       doneNote: 'From now on, just tap Share whenever something catches your eye.',
       home: 'Go to Home',
     });
+  });
+
+  it('the search count and the clear button have their texts', () => {
+    expect(jaStrings.searchCount(1)).toBe('1\u4ef6');
+    expect(jaStrings.searchCount(3)).toBe('3\u4ef6');
+    expect(enStrings.searchCount(1)).toBe('1 result');
+    expect(enStrings.searchCount(0)).toBe('0 results');
+    expect(enStrings.searchCount(3)).toBe('3 results');
+    expect(jaStrings.clear).toBe('\u5165\u529b\u3092\u6d88\u3059');
+    expect(enStrings.clear).toBe('Clear');
+    expect(jaStrings.noMatches).toBe('\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f');
+    expect(enStrings.noMatches).toBe('No matches');
   });
 
   it('the entrances to the tutorial have their texts', () => {

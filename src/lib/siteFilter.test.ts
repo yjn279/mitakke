@@ -25,6 +25,19 @@ describe('siteOptions', () => {
     expect(options[0].newest.savedAt).toBe(3);
   });
 
+  it('shows the spelling most items use, and the most recent one when the counts are equal', () => {
+    const options = siteOptions([item('Note', 1), item('NOTE', 5), item('Note', 2), item('note', 3)]);
+    expect(options[0]).toMatchObject({ key: 'note', name: 'Note', count: 4 });
+    expect(siteOptions([item('Note', 1), item('NOTE', 2)])[0]!.name).toBe('NOTE');
+  });
+
+  it('merges names that differ only in the whitespace inside them', () => {
+    const options = siteOptions([item('News Example', 1), item('News  Example', 2), item(' news example ', 3), item('News\tExample', 4)]);
+    expect(options).toHaveLength(1);
+    expect(options[0]).toMatchObject({ key: 'news example', name: 'News Example', count: 4 });
+    expect(options[0].newest.savedAt).toBe(4);
+  });
+
   it('names an item that has no recorded site from its platform and domain', () => {
     const options = siteOptions([{ site: '', platform: 'youtube' as const, domain: 'youtube.com', savedAt: 1 }, item('', 2, 'www.example.com')]);
     expect(options.map(({ name }) => name).sort()).toEqual(['Example', 'YouTube']);
@@ -65,6 +78,13 @@ describe('resolveSite', () => {
     expect(resolveSite('c', options)).toBeNull();
     expect(resolveSite(null, options)).toBeNull();
     expect(resolveSite('a', [])).toBeNull();
+  });
+});
+
+describe('siteKey, in the filter', () => {
+  it('chooses every spelling of one site', () => {
+    const items = [item('News Example', 1), item('NEWS  EXAMPLE', 2), item('Other', 3)];
+    expect(filterBySite(items, 'news example')).toEqual([items[0], items[1]]);
   });
 });
 

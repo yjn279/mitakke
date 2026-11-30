@@ -1,4 +1,4 @@
-import { SITE_NAME_MAX_LENGTH, siteLabel, siteName } from './site';
+import { SITE_NAME_MAX_LENGTH, commonSiteName, siteKeyOf, siteLabel, siteName } from './site';
 
 describe('siteName', () => {
   it('known platforms have fixed names, whatever og:site_name says', () => {
@@ -44,5 +44,47 @@ describe('siteLabel', () => {
     expect(siteLabel({ site: '', platform: 'youtube', domain: 'youtube.com' })).toBe('YouTube');
     expect(siteLabel({ site: '', platform: 'web', domain: 'example.com' })).toBe('Example');
     expect(siteLabel({ site: '', platform: 'web', domain: 'blog.example.co.jp' })).toBe('Example');
+  });
+});
+
+describe('siteKeyOf', () => {
+  it('ignores case, surrounding spaces and the amount of inner whitespace', () => {
+    expect(siteKeyOf(' News  Example\t')).toBe('news example');
+    expect(siteKeyOf('news\u00a0\nexample')).toBe('news example');
+    expect(siteKeyOf('NEWS EXAMPLE')).toBe(siteKeyOf('news example'));
+  });
+
+  it('keeps names that differ in more than case and whitespace apart', () => {
+    expect(siteKeyOf('NewsExample')).not.toBe(siteKeyOf('News Example'));
+  });
+});
+
+describe('commonSiteName', () => {
+  const web = (site: string, savedAt: number) => ({ site, platform: 'web' as const, domain: 'example.com', savedAt });
+
+  it('is the spelling most of the items use', () => {
+    expect(commonSiteName([web('NASA', 3), web('Nasa', 1), web('Nasa', 2)])).toBe('Nasa');
+  });
+
+  it('breaks a tie by the most recent item', () => {
+    expect(commonSiteName([web('NASA', 3), web('Nasa', 1), web('nasa', 2)])).toBe('NASA');
+    expect(commonSiteName([web('Nasa', 1), web('NASA', 2), web('Nasa', 5), web('NASA', 4)])).toBe('Nasa');
+  });
+
+  it('counts spellings that differ only in whitespace as one, and shows them tidied', () => {
+    expect(commonSiteName([web(' News  Example ', 1), web('News Example', 2), web('news example', 3), web('NEWS EXAMPLE', 4)])).toBe('News Example');
+  });
+
+  it('does not depend on the order of the items', () => {
+    const items = [web('A b', 1), web('a B', 1), web('A b', 0), web('a B', 0)];
+    expect(commonSiteName(items)).toBe(commonSiteName([...items].reverse()));
+  });
+
+  it('names an item with no recorded site from its domain', () => {
+    expect(commonSiteName([web('', 1), web('', 2)])).toBe('Example');
+  });
+
+  it('fails without items', () => {
+    expect(() => commonSiteName([])).toThrow();
   });
 });

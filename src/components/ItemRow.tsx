@@ -4,6 +4,7 @@ import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from 'react-native'
 
 import type { Item } from '../db';
 import { lang, strings } from '../i18n';
+import { highlightSegments } from '../lib/highlight';
 import { cardCaption, cardFetchNote, cardTilt, type CardLook } from '../lib/card';
 import { siteLabel } from '../lib/site';
 import { displayTitle } from '../lib/title';
@@ -20,12 +21,14 @@ type Props = {
   look: CardLook;
   /** The device's current time, for the date */
   now: number;
+  /** The search term; where it occurs in the title, the title is marked */
+  query: string;
   onOpen: (url: string) => void;
   onDelete: (id: string) => void;
 };
 
 /** One saved item as a card, filling the width of its column: a photo sticker with a thumbnail, otherwise a white memo. Press and hold to choose Delete. */
-export function ItemRow({ item, index, look, now, onOpen, onDelete }: Props) {
+export function ItemRow({ item, index, look, now, query, onOpen, onDelete }: Props) {
   // Choosing Delete removes the item at once.
   const remove = () => onDelete(item.id);
   const confirmRemove = () =>
@@ -43,6 +46,8 @@ export function ItemRow({ item, index, look, now, onOpen, onDelete }: Props) {
   const title = displayTitle(item);
   const { source, date } = cardCaption(item, now, lang);
   const kind = look.kind;
+  const titleStyle = kind === 'photo' ? styles.photoTitle : styles.memoTitle;
+  const titleSize = kind === 'photo' ? fontSize.photoTitle : fontSize.memoTitle;
   const site = siteLabel(item);
   const fetchNote = cardFetchNote(item);
   const label = strings.joinLabel(
@@ -78,10 +83,18 @@ export function ItemRow({ item, index, look, now, onOpen, onDelete }: Props) {
               />
             )}
             <View style={kind === 'photo' ? styles.photoCaption : undefined}>
-              <Text
-                numberOfLines={layout.titleLines[kind]}
-                style={[kind === 'photo' ? styles.photoTitle : styles.memoTitle, { color: palette.text }]}>
-                {title}
+              <Text numberOfLines={layout.titleLines[kind]} style={[titleStyle, { color: palette.text }]}>
+                {highlightSegments(title, query).map(({ text, match }, i) =>
+                  match ? (
+                    // A marker band over the lower part of the letters, as drawn on paper. An inline view sits on the baseline, so it is moved down by the descent.
+                    <View key={i} style={{ transform: [{ translateY: titleSize * 0.25 }] }}>
+                      <View style={styles.markerBand} />
+                      <Text style={[titleStyle, { color: palette.text }]}>{text}</Text>
+                    </View>
+                  ) : (
+                    <Text key={i}>{text}</Text>
+                  ),
+                )}
               </Text>
               <View style={styles.captionRow}>
                 {source !== '' && (
@@ -137,6 +150,14 @@ const styles = StyleSheet.create({
     fontFamily: font.round,
     fontSize: fontSize.memoTitle,
     lineHeight: fontSize.memoTitle * lineHeight.memoTitle,
+  },
+  markerBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: '18%',
+    height: '38%',
+    backgroundColor: palette.accent,
   },
   captionRow: { flexDirection: 'row', marginTop: 6 },
   caption: { fontSize: fontSize.caption },
