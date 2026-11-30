@@ -14,6 +14,9 @@ import { Shadowed } from './Shadowed';
 /** Opacity of a sticker or tag that is not emphasised: lower than 1 but still readable */
 const DIMMED_OPACITY = 0.3;
 
+/** The box a sticker or tag is laid out in, larger than any of them */
+const ANCHOR_SIZE = { width: 400, height: 200 };
+
 /** The live view of the graph: a point is drawn at (x * scale + tx, y * scale + ty) */
 export type LiveView = { scale: SharedValue<number>; x: SharedValue<number>; y: SharedValue<number> };
 
@@ -142,8 +145,16 @@ export function GraphStickers({ stickers, tags, view }: { stickers: StickerSpec[
 }
 
 const styles = StyleSheet.create({
-  // A point with no size: the content is centred on it and overflows evenly
-  anchor: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, alignItems: 'center', justifyContent: 'center' },
+  // A box centred on the point (0, 0) with the content centred in it. It is larger than any sticker or tag: a box
+  // with no size would squeeze a tag's text away.
+  anchor: {
+    position: 'absolute',
+    left: -ANCHOR_SIZE.width / 2,
+    top: -ANCHOR_SIZE.height / 2,
+    ...ANCHOR_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sticker: { width: STICKER_SIZE, height: STICKER_SIZE, padding: border.graphSticker },
   face: {
     flex: 1,
