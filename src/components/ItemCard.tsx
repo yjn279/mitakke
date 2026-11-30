@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: spacing.medium },
   title: { fontFamily: font.round, fontSize: fontSize.guide },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.small },
-  tag: { flexShrink: 1, paddingVertical: 3, paddingHorizontal: 11, borderRadius: radius.pill, borderWidth: border.tag, borderColor: palette.paper },
+  tag: { flexShrink: 0, maxWidth: '60%', paddingVertical: 3, paddingHorizontal: 11, borderRadius: radius.pill, borderWidth: border.tag, borderColor: palette.paper },
   tagLabel: { fontSize: fontSize.tag, fontWeight: '700' },
   caption: { fontSize: fontSize.caption },
   source: { flexShrink: 1 },
