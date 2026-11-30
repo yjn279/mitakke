@@ -46,7 +46,8 @@ TestFlight への提出（`eas submit -p ios --profile production`）は、`eas.
 
 ## アイコンとスプラッシュ
 
-マークは、点が線でつながる星座。ソースは `assets/icon/*.svg`（`icon-light`・`icon-dark`・`icon-tinted`、スプラッシュ用の `splash-light`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、背景色はテーマの `paper`（`#FFFFFF`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
+マークは、青い付箋に、のりしろの帯で黄色い付箋が貼られ、角がめくれる絵。ソースは `assets/icon/*.svg`（`icon-light`、同じ絵を暗い地に置いた `icon-dark`、灰色の濃淡だけの `icon-tinted`、背景を透明にしたスプラッシュ用の `splash-light`）。`npm run icons`（`scripts/icons.mjs`、開発用依存 `@resvg/resvg-js`）が同じ場所に 1024×1024 の PNG を作る。何度実行しても同じバイト列になる。本体のアイコンは `app.json` の `ios.icon`（ライト・ダーク・tinted）、スプラッシュは `expo-splash-screen` のプラグイン設定で、ライトのみ、背景色はテーマの `paper`（`#FFFFFF`）に合わせる。共有拡張のアイコンは本体のものを使う。SVG を直したら `npm run icons` を実行して PNG もコミットする。
+
 ## 共有の仕組み
 
 共有拡張（`targets/share/`、Swift）が URL を App Group `group.com.yjn279.mitakke` の `inbox/<UUID>.json` に1件1ファイルで書く。拡張は画面を持たない（`NSExtensionRequestHandling`）。保存の結果は触覚で知らせ、共有シートはそのまま閉じる。ビューコントローラの拡張だと、iOS が出す不透明な土台が閉じるときに画面を覆って滑るため。保存に失敗したときの文言は出ない。
