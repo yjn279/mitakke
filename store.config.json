@@ -8,7 +8,7 @@
       "UTILITIES"
     ],
     "release": {
-      "automaticRelease": false
+      "automaticRelease": true
     },
     "info": {
       "ja": {
