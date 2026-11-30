@@ -12,6 +12,7 @@ import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
 import { ItemColumns } from '../components/ItemColumns';
 import { Shadowed } from '../components/Shadowed';
+import { SiteFilter } from '../components/SiteFilter';
 import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
@@ -22,6 +23,7 @@ import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
+import { filterBySite, resolveSite, siteOptions } from '../lib/siteFilter';
 import { newId } from '../lib/uuid';
 import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
 
@@ -53,9 +55,17 @@ async function seedSamples(db: Awaited<ReturnType<typeof getDb>>) {
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const [items, setItems] = useState<Item[]>([]);
-  // Every saved item, regardless of the search term. The graph is built from these so that typing never relays it out.
-  const [allItems, setAllItems] = useState<Item[]>([]);
+  // The items that match the search term
+  const [found, setFound] = useState<Item[]>([]);
+  // Every saved item, regardless of the search term.
+  const [saved, setSaved] = useState<Item[]>([]);
+  // The chosen site, by key; null is all sites. Loading sets it back to all when the site has no items left.
+  const [chosenSite, setChosenSite] = useState<string | null>(null);
+  const sites = useMemo(() => siteOptions(saved), [saved]);
+  const site = resolveSite(chosenSite, sites);
+  // What the cards and the graph show: the chosen site's items. The graph is built from every item of the site, not only those matching the search, so that typing never relays it out.
+  const items = useMemo(() => filterBySite(found, site), [found, site]);
+  const allItems = useMemo(() => filterBySite(saved, site), [saved, site]);
   const [view, setView] = useState<'list' | 'graph'>('list');
   // The layout belongs to the screen so that it survives switching views and is not recomputed on return.
   const graph = useMemo(() => buildGraph(allItems), [allItems]);
@@ -120,8 +130,9 @@ export default function HomeScreen() {
         // The photos' sizes are known before the cards are laid out, so that no card moves when its photo loads.
         await loadRatios(everything.filter((item) => item.thumbnail !== '').map((item) => item.thumbnail));
         if (cancelled) return;
-        setAllItems(everything);
-        setItems(loaded);
+        setSaved(everything);
+        setChosenSite((current) => resolveSite(current, siteOptions(everything)));
+        setFound(loaded);
         setLoaded(true);
         setNow(Date.now());
         setError('load', []);
@@ -171,7 +182,7 @@ export default function HomeScreen() {
   };
 
   const remove = async (id: string) => {
-    setItems((current) => current.filter((item) => item.id !== id));
+    setFound((current) => current.filter((item) => item.id !== id));
     try {
       await deleteItem(await getDb(), id);
       setError('save', []);
@@ -270,6 +281,7 @@ export default function HomeScreen() {
             {message}
           </Text>
         ))}
+        {sites.length > 0 && <SiteFilter options={sites} selected={site} onSelect={setChosenSite} />}
         {view === 'graph' ? (
           loaded && allItems.length === 0 ? (
             <EmptyState />

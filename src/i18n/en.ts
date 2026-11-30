@@ -11,6 +11,8 @@ export const en: typeof ja = {
   save: 'Save',
   delete: 'Delete',
   cancel: 'Cancel',
+  siteAll: 'All',
+  siteFilterLabel: 'Filter by site',
   noMatches: 'No matches',
   viewCards: 'Cards',
   viewConnections: 'Connections',

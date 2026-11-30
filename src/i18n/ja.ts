@@ -9,6 +9,8 @@ export const ja = {
   save: '保存',
   delete: '削除',
   cancel: 'キャンセル',
+  siteAll: 'すべて',
+  siteFilterLabel: 'サイトで絞り込む',
   noMatches: '見つかりませんでした',
   viewCards: 'カード',
   viewConnections: 'つながり',
