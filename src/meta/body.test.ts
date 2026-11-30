@@ -32,7 +32,7 @@ const HTML = { 'content-type': 'text/html; charset=utf-8' };
 
 describe('readBody', () => {
   it('reads HTML and JSON of the expected type', async () => {
-    expect(await readBody(respond('<title>記憶</title>', HTML).source, 'html')).toBe('<title>記憶</title>');
+    expect(await readBody(respond('<title>\u8a18\u61b6</title>', HTML).source, 'html')).toBe('<title>\u8a18\u61b6</title>');
     expect(await readBody(respond('{"a":1}', { 'content-type': 'application/json;charset=utf-8' }).source, 'json')).toBe('{"a":1}');
     expect(await readBody(respond('{}', { 'content-type': 'application/vnd.api+json' }).source, 'json')).toBe('{}');
     expect(await readBody(respond('<p>', { 'content-type': 'application/xhtml+xml' }).source, 'html')).toBe('<p>');
@@ -76,25 +76,25 @@ describe('readBody', () => {
   });
 
   it('a cut in the middle of a character does not leave a broken character', async () => {
-    const { source } = respond('aあいう', HTML, 3);
-    expect(await readBody(source, 'html', 5)).toBe('aあ');
+    const { source } = respond('a\u3042\u3044\u3046', HTML, 3);
+    expect(await readBody(source, 'html', 5)).toBe('a\u3042');
   });
 });
 
 describe('decodeBody', () => {
-  const sjis = Uint8Array.from([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]); // "テスト" in Shift_JIS
+  const sjis = Uint8Array.from([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]); // "\u30c6\u30b9\u30c8" in Shift_JIS
 
   it('UTF-8 declared by the header, a BOM or a meta tag is read, with or without quotes', () => {
-    const utf8 = encoder.encode('<title>記憶</title>');
-    expect(decodeBody(utf8, 'text/html; charset=UTF-8', 'html', false)).toBe('<title>記憶</title>');
+    const utf8 = encoder.encode('<title>\u8a18\u61b6</title>');
+    expect(decodeBody(utf8, 'text/html; charset=UTF-8', 'html', false)).toBe('<title>\u8a18\u61b6</title>');
     expect(decodeBody(Uint8Array.from([0xef, 0xbb, 0xbf, ...encoder.encode('a')]), 'text/html', 'html', false)).toBe('a');
-    expect(decodeBody(encoder.encode('<meta charset="utf-8"><title>記</title>'), 'text/html', 'html', false)).toContain('記');
-    expect(decodeBody(encoder.encode('<meta http-equiv="Content-Type" content="text/html; charset=utf-8">記'), 'text/html', 'html', false)).toContain('記');
-    expect(decodeBody(encoder.encode('<META CHARSET=utf8>記'), 'text/html', 'html', false)).toContain('記');
+    expect(decodeBody(encoder.encode('<meta charset="utf-8"><title>\u8a18</title>'), 'text/html', 'html', false)).toContain('\u8a18');
+    expect(decodeBody(encoder.encode('<meta http-equiv="Content-Type" content="text/html; charset=utf-8">\u8a18'), 'text/html', 'html', false)).toContain('\u8a18');
+    expect(decodeBody(encoder.encode('<META CHARSET=utf8>\u8a18'), 'text/html', 'html', false)).toContain('\u8a18');
   });
 
   it('plain UTF-8 with no declaration is read', () => {
-    expect(decodeBody(encoder.encode('<title>記憶</title>'), 'text/html', 'html', false)).toContain('記憶');
+    expect(decodeBody(encoder.encode('<title>\u8a18\u61b6</title>'), 'text/html', 'html', false)).toContain('\u8a18\u61b6');
   });
 
   it('Shift_JIS and EUC-JP are a ContentError, never garbled text (header or meta tag)', () => {
@@ -106,8 +106,8 @@ describe('decodeBody', () => {
   });
 
   it('the header wins over the meta tag', () => {
-    const body = encoder.encode('<meta charset="shift_jis">記');
-    expect(decodeBody(body, 'text/html; charset=utf-8', 'html', false)).toContain('記');
+    const body = encoder.encode('<meta charset="shift_jis">\u8a18');
+    expect(decodeBody(body, 'text/html; charset=utf-8', 'html', false)).toContain('\u8a18');
   });
 
   it('bytes that are not UTF-8 with no declaration are a ContentError', () => {
