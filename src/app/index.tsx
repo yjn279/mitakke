@@ -16,7 +16,7 @@ import { SiteFilter } from '../components/SiteFilter';
 import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
-import { strings } from '../i18n';
+import { lang, strings } from '../i18n';
 import { importInbox } from '../inbox/import';
 import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
@@ -24,6 +24,7 @@ import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
 import { filterBySite, resolveSite, siteOptions } from '../lib/siteFilter';
+import { sortItems, type SortOrder } from '../lib/sort';
 import { newId } from '../lib/uuid';
 import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
 
@@ -64,7 +65,9 @@ export default function HomeScreen() {
   const sites = useMemo(() => siteOptions(saved), [saved]);
   const site = resolveSite(chosenSite, sites);
   // What the cards and the graph show: the chosen site's items. The graph is built from every item of the site, not only those matching the search, so that typing never relays it out.
-  const items = useMemo(() => filterBySite(found, site), [found, site]);
+  // The order of the cards; the graph's layout does not depend on it. Newest first at every launch.
+  const [order, setOrder] = useState<SortOrder>('newest');
+  const items = useMemo(() => sortItems(filterBySite(found, site), order, lang), [found, site, order]);
   const allItems = useMemo(() => filterBySite(saved, site), [saved, site]);
   const [view, setView] = useState<'list' | 'graph'>('list');
   // The layout belongs to the screen so that it survives switching views and is not recomputed on return.
@@ -281,7 +284,7 @@ export default function HomeScreen() {
             {message}
           </Text>
         ))}
-        {sites.length > 0 && <SiteFilter options={sites} selected={site} onSelect={setChosenSite} />}
+        {sites.length > 0 && <SiteFilter options={sites} selected={site} onSelect={setChosenSite} order={order} onOrder={setOrder} />}
         {view === 'graph' ? (
           loaded && allItems.length === 0 ? (
             <EmptyState />
