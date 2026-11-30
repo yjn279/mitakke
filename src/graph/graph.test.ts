@@ -76,6 +76,30 @@ describe('buildGraph', () => {
     expect(hubIds(graph)).toEqual(['platform:instagram', 'platform:youtube']);
   });
 
+  it('a domain hub is named after the site of its newest item; the keys and edges do not change', () => {
+    const at = (id: string, url: string, site: string, savedAt: number) => ({ ...itemFromUrl(id, url), site, savedAt });
+    const items = [
+      at('a', 'https://news.example.com/a', 'Old Name', 1),
+      at('b', 'https://news.example.com/b', 'New Name', 3),
+      at('c', 'https://news.example.com/c', '', 2),
+      at('d', 'https://x.com/jack/status/20', 'X', 4),
+    ];
+    const graph = buildGraph(items);
+    const hub = (id: string) => graph.nodes.find((n) => n.id === id);
+    expect(hub('domain:news.example.com')).toMatchObject({ kind: 'hub', hubKind: 'domain', label: 'New Name' });
+    expect(hub('platform:web')).toMatchObject({ label: 'web' });
+    const plain = buildGraph(items.map((item) => ({ ...item, site: '', savedAt: 0 })));
+    expect(graph.nodes.map((n) => n.id)).toEqual(plain.nodes.map((n) => n.id));
+    expect(graph.edges).toEqual(plain.edges);
+    expect(buildGraph([...items].reverse())).toEqual(graph);
+  });
+
+  it('a domain hub falls back to the name made from the domain when the newest item has no recorded site', () => {
+    const at = (id: string, savedAt: number) => ({ ...itemFromUrl(id, `https://blog.example.com/${id}`), savedAt });
+    const graph = buildGraph([at('a', 1), at('b', 2)]);
+    expect(graph.nodes.find((n) => n.id === 'domain:blog.example.com')).toMatchObject({ label: 'Example' });
+  });
+
   it('there is no domain hub for YouTube or other platforms', () => {
     const graph = buildGraph(seedItems(300));
     expect(hubIds(graph).filter((id) => id.startsWith('domain:'))).toHaveLength(16);
