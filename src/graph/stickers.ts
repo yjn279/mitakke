@@ -12,8 +12,14 @@ export const HUB_TAG_RADIUS = 22;
 /** A hub's tag counts as on screen when its centre is within this distance of the screen */
 const HUB_TAG_REACH = 60;
 
-/** Stickers and tags shrink with the zoom below 1:1 so that the layout's spacing keeps them apart; they never grow. */
-export const stickerScale = (zoom: number): number => Math.min(1, zoom);
+/**
+ * Stickers and tags shrink with the zoom below 1:1 so that the layout's spacing keeps them apart; they never grow.
+ * It runs on the UI thread, in the style of a sticker.
+ */
+export function stickerScale(zoom: number): number {
+  'worklet';
+  return Math.min(1, zoom);
+}
 
 /** The edge of a sticker on screen at `zoom` */
 export const stickerSize = (zoom: number): number => STICKER_SIZE * stickerScale(zoom);
