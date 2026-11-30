@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,13 +10,14 @@ import { AboutSheet } from '../components/AboutSheet';
 import { DotGrid } from '../components/DotGrid';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
-import { ItemRow } from '../components/ItemRow';
+import { ItemColumns } from '../components/ItemColumns';
 import { Shadowed } from '../components/Shadowed';
 import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
 import { strings } from '../i18n';
 import { importInbox } from '../inbox/import';
+import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
@@ -117,6 +118,8 @@ export default function HomeScreen() {
         const db = await getDb();
         const everything = await searchItems(db, '');
         const loaded = searchTerm.trim() === '' ? everything : await searchItems(db, searchTerm);
+        // The photos' sizes are known before the cards are laid out, so that no card moves when its photo loads.
+        await loadRatios(everything.filter((item) => item.thumbnail !== '').map((item) => item.thumbnail));
         if (cancelled) return;
         setAllItems(everything);
         setItems(loaded);
@@ -276,27 +279,24 @@ export default function HomeScreen() {
           )
         ) : (
           <View style={styles.screen}>
-            <FlatList
-              data={items}
-              extraData={openId}
+            <ScrollView
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => setOpenId(null)}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}
-              ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
-              renderItem={({ item, index }) => (
-                <ItemRow
-                  item={item}
-                  index={index}
+              contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}>
+              {items.length > 0 ? (
+                <ItemColumns
+                  items={items}
                   now={now}
-                  open={openId === item.id}
-                  onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
+                  openId={openId}
+                  onOpenChange={setOpenId}
                   onOpen={open}
                   onDelete={remove}
                 />
-              )}
-            />
+              ) : loaded ? (
+                searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState />
+              ) : null}
+            </ScrollView>
             <LinearGradient
               colors={[palette.paper, `${palette.paper}00`]}
               pointerEvents="none"

@@ -1,4 +1,5 @@
 import type { Item } from '../db';
+import { strings } from '../i18n';
 import { tilt } from '../theme';
 import { formatSavedDate, type Lang } from './date';
 
@@ -22,4 +23,9 @@ export function cardCaption(
   const date = formatSavedDate(item.savedAt, now, lang);
   // With no source, the date stands alone rather than after a dangling separator
   return { source, date, line: source !== '' ? `${source} \u00b7 ${date}` : date };
+}
+
+/** The line about a fetch that failed or is waiting to be retried; empty otherwise */
+export function cardFetchNote(item: Pick<Item, 'status'>): string {
+  return item.status === 'failed' ? strings.fetchFailed : item.status === 'retry' ? strings.fetchRetry : '';
 }

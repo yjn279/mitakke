@@ -109,8 +109,14 @@ export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24, xxlarge: 48
 
 /** Layout sizes of the screen */
 export const layout = {
-  /** Side margin of the card column */
+  /** Side margin of the card columns */
   cardMargin: 18,
+  /** Space between the two card columns */
+  columnGap: 14,
+  /** Width / height of a photo, kept within this range */
+  photoRatio: { min: 1 / 2, max: 3 },
+  /** Lines of a title before it is cut off */
+  titleLines: { photo: 2, memo: 6 },
   /** Side margin of the field */
   fieldMargin: 16,
   cardGap: 20,

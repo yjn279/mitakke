@@ -1,4 +1,5 @@
-import { cardCaption, cardKind, cardTilt } from './card';
+import { cardCaption, cardFetchNote, cardKind, cardTilt } from './card';
+import { strings } from '../i18n';
 
 describe('cardTilt', () => {
   it('repeats the pattern in order', () => {
@@ -42,5 +43,14 @@ describe('cardCaption', () => {
 
   it('is the date alone when there is no author or domain', () => {
     expect(cardCaption({ author: '', domain: '', savedAt }, now, 'en').line).toBe('Nov 28');
+  });
+});
+
+describe('cardFetchNote', () => {
+  it('speaks only for a failed fetch or one waiting to be retried', () => {
+    expect(cardFetchNote({ status: 'failed' })).toBe(strings.fetchFailed);
+    expect(cardFetchNote({ status: 'retry' })).toBe(strings.fetchRetry);
+    expect(cardFetchNote({ status: 'ok' })).toBe('');
+    expect(cardFetchNote({ status: 'pending' })).toBe('');
   });
 });

@@ -8,7 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { Item } from '../db';
 import { lang, strings } from '../i18n';
-import { cardCaption, cardKind, cardTilt } from '../lib/card';
+import { cardCaption, cardFetchNote, cardKind, cardTilt } from '../lib/card';
 import { siteLabel } from '../lib/site';
 import { displayTitle } from '../lib/title';
 import { thumbnailUri } from '../meta/thumbnails';
@@ -17,17 +17,19 @@ import { siteColor } from '../theme/site';
 import { Shadowed } from './Shadowed';
 
 /** How far the card slides left to reveal Delete */
-const ACTION_WIDTH = 96;
+const ACTION_WIDTH = 76;
 /** Width of the Delete button itself */
-const BUTTON_WIDTH = 72;
+const BUTTON_WIDTH = 64;
 /** How far past the action the card may be dragged */
 const OVERSCROLL = 1.4;
 const SLIDE_MS = 200;
 
 type Props = {
   item: Item;
-  /** Position in the list, which decides the tilt */
+  /** Position in the shown order (across both columns), which decides the tilt */
   index: number;
+  /** Width / height of the photo, when the item has a thumbnail */
+  ratio: number;
   /** The device's current time, for the date */
   now: number;
   /** Whether the Delete action is revealed. Only one card is open at a time. */
@@ -37,8 +39,8 @@ type Props = {
   onDelete: (id: string) => void;
 };
 
-/** One saved item as a card: a photo sticker with a thumbnail, otherwise a white memo. Swipe left to delete. */
-export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete }: Props) {
+/** One saved item as a card, filling the width of its column: a photo sticker with a thumbnail, otherwise a white memo. Swipe left to delete. */
+export function ItemRow({ item, index, ratio, now, open, onOpenChange, onOpen, onDelete }: Props) {
   const x = useSharedValue(0);
   const startX = useSharedValue(0);
 
@@ -73,7 +75,7 @@ export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete
   const { date, line } = cardCaption(item, now, lang);
   const kind = cardKind(item);
   const site = siteLabel(item);
-  const fetchNote = item.status === 'failed' ? strings.fetchFailed : item.status === 'retry' ? strings.fetchRetry : '';
+  const fetchNote = cardFetchNote(item);
   const label = strings.joinLabel(
     [title, item.author, site, date, fetchNote].filter(
       (part) => part !== '',
@@ -109,15 +111,16 @@ export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete
                 {kind === 'photo' && (
                   <Image
                     source={{ uri: thumbnailUri(item.thumbnail) }}
-                    style={styles.photo}
+                    style={[styles.photo, { aspectRatio: ratio }]}
                     contentFit="cover"
+                    enforceEarlyResizing
                     transition={150}
                     accessibilityElementsHidden
                   />
                 )}
                 <View style={kind === 'photo' ? styles.photoCaption : undefined}>
                   <Text
-                    numberOfLines={kind === 'photo' ? 2 : 3}
+                    numberOfLines={layout.titleLines[kind]}
                     style={[kind === 'photo' ? styles.photoTitle : styles.memoTitle, { color: palette.text }]}>
                     {title}
                   </Text>
@@ -151,7 +154,7 @@ export function ItemRow({ item, index, now, open, onOpenChange, onOpen, onDelete
 
 const styles = StyleSheet.create({
   // The space above holds the card gap and the half of the tag that sticks out of the card.
-  container: { paddingTop: layout.cardGap, marginHorizontal: layout.cardMargin },
+  container: { paddingTop: layout.cardGap },
   actionLayer: { position: 'absolute', top: layout.cardGap, right: 0, bottom: 0, justifyContent: 'center' },
   action: {
     width: BUTTON_WIDTH,
@@ -163,7 +166,7 @@ const styles = StyleSheet.create({
   actionLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
   pressed: { opacity: 0.6 },
   photoCard: { padding: border.photoSticker },
-  photo: { width: '100%', aspectRatio: 2, borderRadius: radius.photo },
+  photo: { width: '100%', borderRadius: radius.photo },
   photoCaption: { paddingHorizontal: spacing.medium, paddingTop: 10, paddingBottom: 6 },
   photoTitle: {
     fontFamily: font.round,
