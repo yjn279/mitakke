@@ -91,8 +91,8 @@ const styles = StyleSheet.create({
   frameTagBody: { width: 40, height: 16 },
   title: {
     fontFamily: font.round,
-    fontSize: fontSize.intro,
-    lineHeight: fontSize.intro * lineHeight.memoTitle,
+    fontSize: fontSize.introLong,
+    lineHeight: fontSize.introLong * lineHeight.memoTitle,
     textAlign: 'center',
   },
   flow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.large },
