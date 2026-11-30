@@ -337,7 +337,9 @@ export default function HomeScreen() {
           </View>
           {view === 'graph' &&
             (loaded && allItems.length === 0 ? (
-              <EmptyState />
+              <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
+                <EmptyState />
+              </View>
             ) : (
               <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
             ))}
