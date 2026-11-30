@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,17 +10,21 @@ import { AboutSheet } from '../components/AboutSheet';
 import { DotGrid } from '../components/DotGrid';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
-import { ItemRow } from '../components/ItemRow';
+import { ItemColumns } from '../components/ItemColumns';
 import { Shadowed } from '../components/Shadowed';
+import { SiteFilter } from '../components/SiteFilter';
 import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
-import { strings } from '../i18n';
+import { lang, strings } from '../i18n';
 import { importInbox } from '../inbox/import';
+import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
+import { filterBySite, resolveSite, siteOptions } from '../lib/siteFilter';
+import { sortItems, type SortOrder } from '../lib/sort';
 import { newId } from '../lib/uuid';
 import { font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
 
@@ -52,9 +56,19 @@ async function seedSamples(db: Awaited<ReturnType<typeof getDb>>) {
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const [items, setItems] = useState<Item[]>([]);
-  // Every saved item, regardless of the search term. The graph is built from these so that typing never relays it out.
-  const [allItems, setAllItems] = useState<Item[]>([]);
+  // The items that match the search term
+  const [found, setFound] = useState<Item[]>([]);
+  // Every saved item, regardless of the search term.
+  const [saved, setSaved] = useState<Item[]>([]);
+  // The chosen site, by key; null is all sites. Loading sets it back to all when the site has no items left.
+  const [chosenSite, setChosenSite] = useState<string | null>(null);
+  const sites = useMemo(() => siteOptions(saved), [saved]);
+  const site = resolveSite(chosenSite, sites);
+  // What the cards and the graph show: the chosen site's items. The graph is built from every item of the site, not only those matching the search, so that typing never relays it out.
+  // The order of the cards; the graph's layout does not depend on it. Newest first at every launch.
+  const [order, setOrder] = useState<SortOrder>('newest');
+  const items = useMemo(() => sortItems(filterBySite(found, site), order, lang), [found, site, order]);
+  const allItems = useMemo(() => filterBySite(saved, site), [saved, site]);
   const [view, setView] = useState<'list' | 'graph'>('list');
   // The layout belongs to the screen so that it survives switching views and is not recomputed on return.
   const graph = useMemo(() => buildGraph(allItems), [allItems]);
@@ -69,7 +83,6 @@ export default function HomeScreen() {
   const [version, setVersion] = useState(0);
   const [input, setInput] = useState('');
   const [loaded, setLoaded] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
 
   // A URL is something to save; anything else is a search term.
@@ -117,9 +130,12 @@ export default function HomeScreen() {
         const db = await getDb();
         const everything = await searchItems(db, '');
         const loaded = searchTerm.trim() === '' ? everything : await searchItems(db, searchTerm);
+        // The photos' sizes are known before the cards are laid out, so that no card moves when its photo loads.
+        await loadRatios(everything.filter((item) => item.thumbnail !== '').map((item) => item.thumbnail));
         if (cancelled) return;
-        setAllItems(everything);
-        setItems(loaded);
+        setSaved(everything);
+        setChosenSite((current) => resolveSite(current, siteOptions(everything)));
+        setFound(loaded);
         setLoaded(true);
         setNow(Date.now());
         setError('load', []);
@@ -169,7 +185,7 @@ export default function HomeScreen() {
   };
 
   const remove = async (id: string) => {
-    setItems((current) => current.filter((item) => item.id !== id));
+    setFound((current) => current.filter((item) => item.id !== id));
     try {
       await deleteItem(await getDb(), id);
       setError('save', []);
@@ -268,6 +284,7 @@ export default function HomeScreen() {
             {message}
           </Text>
         ))}
+        {sites.length > 0 && <SiteFilter options={sites} selected={site} onSelect={setChosenSite} order={order} onOrder={setOrder} />}
         {view === 'graph' ? (
           loaded && allItems.length === 0 ? (
             <EmptyState />
@@ -276,27 +293,21 @@ export default function HomeScreen() {
           )
         ) : (
           <View style={styles.screen}>
-            <FlatList
-              data={items}
-              extraData={openId}
+            <ScrollView
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
-              onScrollBeginDrag={() => setOpenId(null)}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}
-              ListEmptyComponent={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : undefined}
-              renderItem={({ item, index }) => (
-                <ItemRow
-                  item={item}
-                  index={index}
+              contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}>
+              {items.length > 0 ? (
+                <ItemColumns
+                  items={items}
                   now={now}
-                  open={openId === item.id}
-                  onOpenChange={(isOpen) => setOpenId(isOpen ? item.id : null)}
                   onOpen={open}
                   onDelete={remove}
                 />
-              )}
-            />
+              ) : loaded ? (
+                searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState />
+              ) : null}
+            </ScrollView>
             <LinearGradient
               colors={[palette.paper, `${palette.paper}00`]}
               pointerEvents="none"

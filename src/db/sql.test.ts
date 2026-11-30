@@ -193,6 +193,7 @@ function applyMeta(db: Db, id: string, meta: Partial<MetaResult>) {
     description: null,
     thumbnail: null,
     status: 'ok',
+    site: '',
     error: null,
     ...meta,
   };

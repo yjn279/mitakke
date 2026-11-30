@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS items (
   description TEXT NOT NULL DEFAULT '',
   thumbnail TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ok', 'failed', 'retry')),
-  saved_at INTEGER NOT NULL
+  saved_at INTEGER NOT NULL,
+  site TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS items_saved_at ON items (saved_at DESC);
 
@@ -39,6 +40,10 @@ CREATE TRIGGER IF NOT EXISTS items_au AFTER UPDATE ON items BEGIN
   VALUES (new.rowid, new.url, new.text, new.domain, new.platform, new.title, new.author, new.description);
 END;
 `;
+
+/** Columns added after the first release are added to an existing DB by `prepareDb` (`src/db/index.ts`). */
+export const TABLE_INFO = 'PRAGMA table_info(items)';
+export const ADD_SITE_COLUMN = "ALTER TABLE items ADD COLUMN site TEXT NOT NULL DEFAULT ''";
 
 /**
  * Registration. The same ID or the same normalized URL updates the existing item instead of
@@ -67,12 +72,15 @@ export const SELECT_RETRYABLE =
   "SELECT id, url FROM items WHERE status IN ('pending', 'retry') ORDER BY saved_at DESC";
 
 export const UPDATE_META = `
-UPDATE items SET title = ?, author = ?, description = ?, thumbnail = ?, status = ? WHERE id = ?
+UPDATE items SET title = ?, author = ?, description = ?, thumbnail = ?, status = ?, site = ? WHERE id = ?
 `;
 
 /** Values for UPDATE_META. Missing values are empty strings (so the search concatenation never becomes NULL). */
-export function metaParams(id: string, meta: MetaResult): [string, string, string, string, string, string] {
-  return [meta.title ?? '', meta.author ?? '', meta.description ?? '', meta.thumbnail ?? '', meta.status, id];
+export function metaParams(
+  id: string,
+  meta: MetaResult,
+): [string, string, string, string, string, string, string] {
+  return [meta.title ?? '', meta.author ?? '', meta.description ?? '', meta.thumbnail ?? '', meta.status, meta.site, id];
 }
 
 export type NewItem = {
@@ -98,7 +106,7 @@ export function upsertParams(item: NewItem): [string, string, string, string, st
   ];
 }
 
-const COLUMNS = 'id, url, text, platform, domain, title, author, thumbnail, status, saved_at AS savedAt';
+const COLUMNS = 'id, url, text, platform, domain, title, author, thumbnail, status, saved_at AS savedAt, site';
 
 export const SELECT_ITEMS = `SELECT ${COLUMNS} FROM items ORDER BY saved_at DESC`;
 

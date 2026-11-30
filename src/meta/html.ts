@@ -62,6 +62,8 @@ export type PageMeta = {
   title: string | null;
   description: string | null;
   imageUrl: string | null;
+  /** `og:site_name` only (not `twitter:site`, which is an account name) */
+  siteName: string | null;
 };
 
 function firstOf(tags: Map<string, string>, keys: string[]): string | null {
@@ -80,5 +82,6 @@ export function parseMeta(html: string, pageUrl: string): PageMeta {
     title: firstOf(tags, ['og:title', 'twitter:title']) ?? (titleTag ? tidy(decodeEntities(titleTag[1])) || null : null),
     description: firstOf(tags, ['og:description', 'twitter:description', 'description']),
     imageUrl: image ? absoluteUrl(image, pageUrl) : null,
+    siteName: tags.get('og:site_name') ?? null,
   };
 }

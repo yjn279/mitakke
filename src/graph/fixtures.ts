@@ -5,7 +5,7 @@ import type { GraphItem } from './build';
 
 export function itemFromUrl(id: string, url: string, author?: string): GraphItem {
   const host = parseUrl(url)!.host;
-  return { id, platform: platformOf(host), domain: domainOf(host), author: author ?? authorFromUrl(url) ?? '' };
+  return { id, platform: platformOf(host), domain: domainOf(host), author: author ?? authorFromUrl(url) ?? '', site: '', savedAt: 0 };
 }
 
 /** `count` items with the same distribution as the P8 seed script: 12 users, 16 hosts. */

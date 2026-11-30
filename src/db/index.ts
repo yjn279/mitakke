@@ -2,7 +2,16 @@ import * as SQLite from 'expo-sqlite';
 
 import type { Platform } from '../lib/url';
 import { deleteThumbnail } from '../meta/thumbnails';
-import { buildSearch, DELETE_ITEM, SCHEMA, UPSERT_ITEM, upsertParams, type NewItem } from './sql';
+import {
+  ADD_SITE_COLUMN,
+  buildSearch,
+  DELETE_ITEM,
+  SCHEMA,
+  TABLE_INFO,
+  UPSERT_ITEM,
+  upsertParams,
+  type NewItem,
+} from './sql';
 
 export type Item = {
   id: string;
@@ -15,10 +24,19 @@ export type Item = {
   author: string;
   /** Saved thumbnail name (inside `thumbnails/`), or empty */
   thumbnail: string;
+  /** Site name decided when the fetch result was saved, or empty (use `siteLabel`) */
+  site: string;
   status: 'pending' | 'ok' | 'failed' | 'retry';
   /** Unix milliseconds */
   savedAt: number;
 };
+
+/** Creates the tables and brings an existing DB up to date. Errors are not swallowed. */
+export async function prepareDb(db: Pick<SQLite.SQLiteDatabase, 'execAsync' | 'getAllAsync'>): Promise<void> {
+  await db.execAsync(SCHEMA);
+  const columns = await db.getAllAsync<{ name: string }>(TABLE_INFO);
+  if (!columns.some((column) => column.name === 'site')) await db.execAsync(ADD_SITE_COLUMN);
+}
 
 let opened: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -26,7 +44,7 @@ let opened: Promise<SQLite.SQLiteDatabase> | null = null;
 export function getDb(): Promise<SQLite.SQLiteDatabase> {
   opened ??= (async () => {
     const db = await SQLite.openDatabaseAsync('mitakke.db');
-    await db.execAsync(SCHEMA);
+    await prepareDb(db);
     return db;
   })();
   return opened;

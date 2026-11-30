@@ -1,4 +1,5 @@
 /** Builds the connection graph from saved items (pure). */
+import { siteLabel } from '../lib/site';
 import type { Platform } from '../lib/url';
 
 export type GraphItem = {
@@ -6,6 +7,9 @@ export type GraphItem = {
   platform: Platform;
   domain: string;
   author: string;
+  /** The recorded site name; empty before the details are fetched */
+  site: string;
+  savedAt: number;
 };
 
 export type HubKind = 'platform' | 'author' | 'domain';
@@ -29,16 +33,23 @@ const domainKey = (item: GraphItem) =>
 
 /**
  * Every item connects to its platform hub. An author hub exists when the same author on the same platform has
- * two or more items; a domain hub exists when two or more web items share a domain.
+ * two or more items; a domain hub exists when two or more web items share a domain, and it is named after the
+ * site of the newest of those items.
  * The result does not depend on the order of `items`.
  */
 export function buildGraph(items: GraphItem[]): Graph {
   const sorted = [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   const counts = new Map<string, number>();
+  const newest = new Map<string, GraphItem>();
   const keysOf = (item: GraphItem) => [`platform:${item.platform}`, authorKey(item), domainKey(item)];
   for (const item of sorted) {
-    for (const key of keysOf(item)) if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    for (const key of keysOf(item)) {
+      if (!key) continue;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      const latest = newest.get(key);
+      if (!latest || item.savedAt > latest.savedAt) newest.set(key, item);
+    }
   }
 
   const hubs = new Map<string, GraphNode & { kind: 'hub' }>();
@@ -51,7 +62,7 @@ export function buildGraph(items: GraphItem[]): Graph {
       if (!isPlatform && count < 2) continue;
       if (!hubs.has(key)) {
         const hubKind: HubKind = isPlatform ? 'platform' : key.startsWith('author:') ? 'author' : 'domain';
-        const label = hubKind === 'author' ? item.author.trim() : hubKind === 'domain' ? item.domain.trim() : item.platform;
+        const label = hubKind === 'author' ? item.author.trim() : hubKind === 'domain' ? siteLabel(newest.get(key)!).trim() : item.platform;
         hubs.set(key, { id: key, kind: 'hub', hubKind, platform: item.platform, label, degree: count });
       }
       edges.push({ item, hub: key });

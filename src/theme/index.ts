@@ -29,6 +29,8 @@ export const palette = {
     instagram: '#CDB3FF',
     web: '#FFDD6B',
   } satisfies Record<Platform, string>,
+  /** Tag colours of sites other than the four known platforms; each has at least the contrast of the platform colours against `text` */
+  sites: ['#FFDD6B', '#FFA9C9', '#B5E48C', '#FFC48C', '#8EE3EF', '#E3A6F0', '#A9D6A0', '#E8B4A0'],
 };
 
 type Shadow = {
@@ -107,8 +109,14 @@ export const spacing = { small: 4, medium: 8, large: 16, xlarge: 24, xxlarge: 48
 
 /** Layout sizes of the screen */
 export const layout = {
-  /** Side margin of the card column */
+  /** Side margin of the card columns */
   cardMargin: 18,
+  /** Space between the two card columns */
+  columnGap: 14,
+  /** Width / height of a photo, kept within this range */
+  photoRatio: { min: 1 / 2, max: 3 },
+  /** Lines of a title before it is cut off */
+  titleLines: { photo: 2, memo: 6 },
   /** Side margin of the field */
   fieldMargin: 16,
   cardGap: 20,
