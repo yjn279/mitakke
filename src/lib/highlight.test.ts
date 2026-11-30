@@ -16,7 +16,7 @@ describe('matchRanges', () => {
   });
 
   it('separates terms by a full-width space too', () => {
-    expect(matchRanges('abc def', 'abc　def')).toEqual([
+    expect(matchRanges('abc def', 'abc\u3000def')).toEqual([
       { start: 0, end: 3 },
       { start: 4, end: 7 },
     ]);
@@ -41,7 +41,7 @@ describe('matchRanges', () => {
 
   it('marks nothing without terms or matches', () => {
     expect(matchRanges('abc', '')).toEqual([]);
-    expect(matchRanges('abc', ' 　 ')).toEqual([]);
+    expect(matchRanges('abc', ' \u3000 ')).toEqual([]);
     expect(matchRanges('abc', 'xyz')).toEqual([]);
   });
 });
