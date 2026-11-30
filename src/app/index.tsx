@@ -218,7 +218,7 @@ export default function HomeScreen() {
       <DotGrid />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
         <View style={styles.titleRow}>
-          <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.name, { color: palette.text }]}>
             {strings.name}
           </Text>
           <Shadowed layers={shadow.paper} borderRadius={radius.pill}>

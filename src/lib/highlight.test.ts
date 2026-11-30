@@ -16,14 +16,14 @@ describe('matchRanges', () => {
   });
 
   it('separates terms by a full-width space too', () => {
-    expect(matchRanges('abc def', 'abc　def')).toEqual([
+    expect(matchRanges('abc def', 'abc\u3000def')).toEqual([
       { start: 0, end: 3 },
       { start: 4, end: 7 },
     ]);
   });
 
   it('finds Japanese', () => {
-    expect(matchRanges('家の望遠鏡で、土星の環', '土星')).toEqual([{ start: 7, end: 9 }]);
+    expect(matchRanges('\u5bb6\u306e\u671b\u9060\u93e1\u3067\u3001\u571f\u661f\u306e\u74b0', '\u571f\u661f')).toEqual([{ start: 7, end: 9 }]);
   });
 
   it('treats regular expression characters as plain characters', () => {
@@ -41,7 +41,7 @@ describe('matchRanges', () => {
 
   it('marks nothing without terms or matches', () => {
     expect(matchRanges('abc', '')).toEqual([]);
-    expect(matchRanges('abc', ' 　 ')).toEqual([]);
+    expect(matchRanges('abc', ' \u3000 ')).toEqual([]);
     expect(matchRanges('abc', 'xyz')).toEqual([]);
   });
 });
