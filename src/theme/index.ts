@@ -133,6 +133,10 @@ export const layout = {
   /** Grid behind the home screen */
   gridDotRadius: 1.1,
   gridSpacing: 22,
+  /** Numbered badge of a step in the about sheet */
+  stepBadge: 26,
+  /** Height of a row of links in the about sheet */
+  linkRowHeight: 56,
 };
 
 /** Edge length of an icon button (the minimum touch target) */
