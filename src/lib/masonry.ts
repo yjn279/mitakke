@@ -19,7 +19,7 @@ export function photoHeight(cardWidth: number, ratio: number): number {
 }
 
 // Characters wider than a Latin letter: CJK, Hangul, full-width forms and anything outside the basic plane (emoji)
-const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦\u{10000}-\u{1ffff}]/u;
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{10000}-\u{1ffff}]/u;
 /** Width of a Latin letter relative to the font size, on average */
 const NARROW_EM = 0.55;
 
