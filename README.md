@@ -8,7 +8,7 @@
 
 - Node.js 24
 - Expo SDK 58（iOS のみ）
-- 共有拡張を含むビルドは EAS Build で行う（ローカルのネイティブビルドは不要）
+- 共有拡張を含むシミュレータ・実機での確認は、ローカルの Release ビルド（Xcode が必要）で行う。署名付きのビルドだけ EAS Build を使う
 
 ## セットアップ
 
@@ -32,15 +32,19 @@ npx expo start --ios
 
 Expo Go には共有拡張も App Group も無いため、共有の取り込みは動かない。画面の確認用。
 
-## シミュレータ用ビルドと共有拡張
+## ローカルの Release ビルドと共有拡張
 
 ```sh
-eas build -p ios --profile simulator
+rm -rf ios
+npx expo prebuild -p ios --clean
+LANG=en_US.UTF-8 npx expo run:ios --configuration Release --device <シミュレータの UDID>
 ```
 
-成果物（`.app`）をシミュレータにインストールする。共有拡張は、Safari の共有ボタン → アプリの列の最後の「その他」→「編集」でのりしろを追加すると使える。
+`ios/` は prebuild の生成物で、毎回作り直し、コミットしない（`.gitignore` の対象）。名前やアイコンを変えたあとに古い `ios/` が残ると、古い名前・アイコンでビルドされる。アプリを消さずに上書きで入れると、保存済みのデータが残る。共有拡張は、Safari の共有ボタン → アプリの列の最後の「その他」→「編集」でのりしろを追加すると使える。
 
-ビルドの種類は `eas.json` の `simulator`（署名なし）と `production`。`.app` の中には、`PlugIns/share.appex`（bundle ID `com.yjn279.mitakke.share`）、本体と拡張の App Group `group.com.yjn279.mitakke` のエンタイトルメント、ライト・ダーク・tinted のアイコン、集約済みの `PrivacyInfo.xcprivacy` が入る。`eas init` や `eas build` が `app.json` に書き足した設定（`extra.eas.build.experimental` など）は消してからコミットする。
+`.app` の中には、`PlugIns/share.appex`（bundle ID `com.yjn279.mitakke.share`）、本体と拡張の App Group `group.com.yjn279.mitakke` のエンタイトルメント、ライト・ダーク・tinted のアイコン、集約済みの `PrivacyInfo.xcprivacy` が入る。
+
+EAS は署名付きの `production` ビルドにだけ使う（`eas.json` の `build` は `production` だけ）。`eas` の実行は `EAS_NO_VCS=1` を付け、実行後は `git diff app.json` が空であることを確かめる（`eas init` や `eas build` が `app.json` に書き足す設定、`extra.eas.build.experimental` など、は消す）。
 
 TestFlight への提出（`eas submit -p ios --profile production`）は、`eas.json` の `submit` の `production` プロファイルを使い、App Store Connect API キーを環境変数 `ASC_KEY_PATH`（鍵ファイルのパス）・`ASC_KEY_ID`・`ASC_ISSUER_ID` から読む。
 
@@ -102,7 +106,7 @@ kv（`expo-sqlite/kv-store`）の `onboarded` が `'1'` でないときだけ、
 
 ストアの掲載情報は `store.config.json`（EAS Metadata。`eas metadata:lint` で検証）。名前は日本語「のりしろ - 記憶が、つながる」、英語（米国）「Norishiro」（サブタイトル "Your memories, connected."）で、App Store Connect で確保した名前と同じ。「ブックマーク」/ "bookmark" は名前に入れずキーワードに置く。審査用の連絡先は公開リポジトリに置かない。
 
-スクリーンショットは `store/apple/screenshot/<ja|en-US>/<APP_IPHONE_67|APP_IPHONE_61>/01.png` から4枚ずつ置き、シミュレータ用ビルドを iPhone 17 Pro Max（6.9 インチ）と 6.3 インチの機種で撮影して作る。
+スクリーンショットは `store/apple/screenshot/<ja|en-US>/<APP_IPHONE_67|APP_IPHONE_61>/01.png` から4枚ずつ置き、ローカルの Release ビルドを iPhone 17 Pro Max（6.9 インチ）と 6.3 インチの機種で撮影して作る。
 
 プライバシーマニフェストは、本体を `app.json` の `ios.privacyManifests`（追跡なし・収集なし）から prebuild が作り、ライブラリが使う API の申告は pod install のときの集約が足す。共有拡張は理由の申告が必要な API を使わないので、独自のマニフェストを持たない。
 
