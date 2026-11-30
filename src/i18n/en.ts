@@ -22,7 +22,8 @@ export const en: typeof ja = {
   viewConnections: 'Connections',
   fetchFailed: "Couldn't load details",
   fetchRetry: "Will try loading details again later",
-  emptyShare: `In any app, tap Share and choose ${name} to keep it here.`,
+  emptyTitle: 'Stick what you see here',
+  emptyFlow: ['Share', name],
   emptyPaste: 'You can also paste a link above',
   emptyHowTo: 'See how (30 sec)',
   tutorial: {

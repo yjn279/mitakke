@@ -20,7 +20,9 @@ export const ja = {
   viewConnections: 'つながり',
   fetchFailed: '情報を取得できませんでした',
   fetchRetry: '情報の取得は、あとでやり直します',
-  emptyShare: `どのアプリでも、共有ボタンから${name}を選ぶと、ここに残ります。`,
+  emptyTitle: '見たものを、ここに貼っていこう',
+  /** 共有 → {名前} の絵の、2つの名札 */
+  emptyFlow: ['共有', name] as [string, string],
   emptyPaste: 'リンクを上の欄に貼っても追加できます',
   emptyHowTo: 'やり方を見る（約30秒）',
   tutorial: {
