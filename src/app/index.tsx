@@ -306,14 +306,13 @@ export default function HomeScreen() {
           </Text>
         ))}
         {sites.length > 0 && <SiteFilter options={sites} selected={site} onSelect={setChosenSite} order={order} onOrder={setOrder} />}
-        {view === 'graph' ? (
-          loaded && allItems.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
-          )
-        ) : (
-          <View style={styles.screen}>
+        <View style={styles.screen}>
+          {/* The list stays mounted while the graph is shown, so that it keeps its scroll position. */}
+          <View
+            style={[styles.screen, view === 'graph' && styles.hidden]}
+            pointerEvents={view === 'graph' ? 'none' : 'auto'}
+            accessibilityElementsHidden={view === 'graph'}
+            importantForAccessibility={view === 'graph' ? 'no-hide-descendants' : 'auto'}>
             <ScrollView
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
@@ -336,7 +335,13 @@ export default function HomeScreen() {
               style={styles.fade}
             />
           </View>
-        )}
+          {view === 'graph' &&
+            (loaded && allItems.length === 0 ? (
+              <EmptyState />
+            ) : (
+              <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
+            ))}
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -392,6 +397,7 @@ const styles = StyleSheet.create({
   },
   saveLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
   fade: { position: 'absolute', top: 0, left: 0, right: 0, height: 20 },
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0 },
   emptyList: { flexGrow: 1 },
   error: { fontSize: fontSize.caption, paddingHorizontal: layout.fieldMargin, paddingBottom: spacing.medium },
 });
