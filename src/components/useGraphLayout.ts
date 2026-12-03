@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { graphSignature, type Graph } from '../graph/build';
 import { scheduleLayout, type Positions } from '../graph/layout';
+import { lab } from '../labGate';
 
 export type Laid = {
   /** The graph as it is now. The layout is kept while only labels change, so this can be newer than the layout. */
@@ -34,10 +35,12 @@ export function useGraphLayout(graph: Graph, enabled: boolean): Laid | null {
   useEffect(() => {
     if (!enabled || settledSignatureRef.current === signature) return;
     const target = graphRef.current;
+    lab?.metrics.layoutStarted(target.nodes.filter((node) => node.kind === 'item').length);
     return scheduleLayout(
       target,
       positionsRef.current,
       (positions) => {
+        lab?.metrics.layoutFinished();
         settledSignatureRef.current = signature;
         positionsRef.current = positions;
         setStored({ signature, graph: target, positions, settled: true });

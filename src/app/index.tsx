@@ -17,6 +17,7 @@ import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
 import { lang, strings } from '../i18n';
+import { lab } from '../labGate';
 import { importInbox } from '../inbox/import';
 import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
@@ -94,6 +95,9 @@ export default function HomeScreen() {
     () => (searchTerm.trim() === '' ? null : new Set(items.map((item) => item.id))),
     [items, searchTerm],
   );
+
+  // The internal (lab) build's panel changes the saved items.
+  useEffect(() => lab?.metrics.onDataChanged(() => setVersion((n) => n + 1)), []);
 
   // Import again every time the app returns to the foreground.
   useEffect(() => {

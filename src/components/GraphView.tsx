@@ -51,6 +51,7 @@ import { chooseLabels, type LabelCandidate } from '../graph/labels';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { HUB_TAG_RADIUS, pickHubTags, pickStickers, STICKER_SIZE } from '../graph/stickers';
 import { strings } from '../i18n';
+import { lab } from '../labGate';
 import { palette } from '../theme';
 import { colorOfSite, siteColor } from '../theme/site';
 import { GraphStickers, type StickerSpec, type TagSpec } from './GraphStickers';
@@ -514,6 +515,13 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
           <GraphStickers stickers={stickers} tags={tags} view={liveView} />
         </Animated.View>
       </GestureDetector>
+      {lab && (
+        <lab.Probe
+          dots={dotGroups.reduce((sum, group) => sum + group.points.length, 0)}
+          stickers={stickers.length}
+          labels={labels.length}
+        />
+      )}
       {cardItem && <ItemCard key={cardItem.id} item={cardItem} onOpen={onOpen} />}
     </>
   );

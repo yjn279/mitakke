@@ -5,6 +5,12 @@
   "build": {
     "production": {
       "autoIncrement": true
+    },
+    "lab": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_GRAPH_LAB": "1"
+      }
     }
   },
   "submit": {
