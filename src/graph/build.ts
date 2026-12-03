@@ -1,6 +1,7 @@
 /** Builds the connection graph from saved items (pure). */
 import { commonSiteName } from '../lib/site';
 import type { Platform } from '../lib/url';
+import type { HubKind } from './hubs';
 
 export type GraphItem = {
   id: string;
@@ -12,7 +13,6 @@ export type GraphItem = {
   savedAt: number;
 };
 
-export type HubKind = 'platform' | 'author' | 'domain';
 
 export type GraphNode =
   | { id: string; kind: 'item'; platform: Platform; itemId: string }

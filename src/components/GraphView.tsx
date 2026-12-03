@@ -48,6 +48,7 @@ import {
   type Size,
 } from '../graph/fit';
 import { chooseLabels, type LabelCandidate } from '../graph/labels';
+import { HUB_TABLE, hubDiameter, labelPriority, specOf } from '../graph/hubs';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { HUB_TAG_RADIUS, pickHubTags, pickStickers, STICKER_SIZE } from '../graph/stickers';
 import { strings } from '../i18n';
@@ -62,8 +63,6 @@ import type { Laid } from './useGraphLayout';
 const MARGIN = 40;
 /** Sizes in points on screen, whatever the zoom */
 const ITEM_DIAMETER = 6.4;
-const PLATFORM_HUB_DIAMETER = 16;
-const HUB_DIAMETER = 11;
 const HALO_FACTOR = 2.6;
 const HALO_OPACITY = 0.14;
 const EDGE_WIDTH = 0.8;
@@ -87,7 +86,8 @@ type DotGroup = { key: string; color: string; diameter: number; opacity: number;
 
 const dismissKeyboard = () => Keyboard.dismiss();
 
-const hubDiameter = (hub: Hub) => (hub.hubKind === 'platform' ? PLATFORM_HUB_DIAMETER : HUB_DIAMETER);
+const specOfHub = (hub: Hub) => specOf(HUB_TABLE, hub.hubKind);
+const diameterOfHub = (hub: Hub) => hubDiameter(specOfHub(hub), hub.degree);
 
 /** Dots that keep their size on screen: the stroke width is divided by the live zoom. */
 function Dots({ group, scale }: { group: DotGroup; scale: SharedValue<number> }) {
@@ -246,7 +246,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       const at = positions.get(node.id)!;
       if (stickerSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: STICKER_SIZE / 2, shrinks: true };
       if (tagSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: HUB_TAG_RADIUS, shrinks: true };
-      return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER) / 2 };
+      return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? diameterOfHub(node) : ITEM_DIAMETER) / 2 };
     });
   }, [laid.graph, positions, stickerSet, tagSet]);
 
@@ -365,7 +365,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
         const item = itemById.get(node.itemId);
         return item ? siteColor(item) : palette.platform[node.platform];
       }
-      return node.hubKind === 'domain' ? colorOfSite(node.platform, node.label) : palette.platform[node.platform];
+      return specOfHub(node).color === 'site' ? colorOfSite(node.platform, node.label) : palette.platform[node.platform];
     },
     [itemById],
   );
@@ -385,11 +385,11 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       groups.set(key, group);
     };
     for (const node of laid.graph.nodes) {
-      if (node.kind === 'hub' && !tagSet.has(node.id)) add('halo', node, hubDiameter(node) * HALO_FACTOR, HALO_OPACITY);
+      if (node.kind === 'hub' && !tagSet.has(node.id)) add('halo', node, diameterOfHub(node) * HALO_FACTOR, HALO_OPACITY);
     }
     for (const node of laid.graph.nodes) {
       if (stickerSet.has(node.id) || tagSet.has(node.id)) continue;
-      add('dot', node, node.kind === 'hub' ? hubDiameter(node) : ITEM_DIAMETER, 1);
+      add('dot', node, node.kind === 'hub' ? diameterOfHub(node) : ITEM_DIAMETER, 1);
     }
     return [...groups.values()];
   }, [laid.graph, positions, isDimmed, colorOf, stickerSet, tagSet]);
@@ -415,7 +415,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     };
     for (const node of laid.graph.nodes) {
       if (node.kind !== 'hub') continue;
-      const isPlatform = node.hubKind === 'platform';
+      const isPlatform = specOfHub(node).byPlatform;
       result.set(
         node.id,
         make(isPlatform ? strings.platform[node.platform] : node.label, isPlatform ? palette.text : palette.textSecondary, isPlatform ? 600 : 400),
@@ -437,7 +437,8 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       const at = positions.get(node.id)!;
       const width = paragraph.getLongestLine();
       const height = paragraph.getHeight();
-      const offset = hubDiameter(node) / 2 + LABEL_GAP;
+      const spec = specOfHub(node);
+      const offset = diameterOfHub(node) / 2 + LABEL_GAP;
       const cx = (at.x - centerX) * labelScale + size.width / 2;
       const top = (at.y - centerY) * labelScale + size.height / 2 + offset;
       candidates.push({
@@ -446,8 +447,8 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
         top,
         width,
         height,
-        required: node.hubKind === 'platform',
-        priority: node.degree,
+        required: spec.required,
+        priority: labelPriority(spec, node.degree),
         paragraph,
         x: at.x,
         y: at.y,
@@ -479,7 +480,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
           id,
           x: at.x,
           y: at.y,
-          platform: node.hubKind === 'platform' ? node.platform : null,
+          platform: specOfHub(node).byPlatform ? node.platform : null,
           name: node.label,
           color: colorOf(node),
           dimmed: isDimmed(id),

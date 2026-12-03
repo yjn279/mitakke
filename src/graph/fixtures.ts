@@ -1,6 +1,7 @@
 /** Test fixtures: items shaped the way the app stores them. */
 import { authorFromUrl } from '../meta/sources';
-import { domainOf, parseUrl, platformOf } from '../lib/url';
+import dataset from '../lab/dataset.json';
+import { domainOf, parseUrl, platformOf, type Platform } from '../lib/url';
 import type { GraphItem } from './build';
 
 export function itemFromUrl(id: string, url: string, author?: string): GraphItem {
@@ -28,4 +29,17 @@ export function seedItems(count: number): GraphItem[] {
               : `https://${pick(hosts, i * 5)}/articles/${i}`;
     return itemFromUrl(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, url);
   });
+}
+
+/** The first `count` items of the lab's test data (10,000 saved items), as the graph sees them */
+export function labItems(count: number): GraphItem[] {
+  if (count > dataset.length) throw new Error(`The test data has ${dataset.length} items, not ${count}`);
+  return dataset.slice(0, count).map((row, i) => ({
+    id: `lab-${i}`,
+    platform: row.platform as Platform,
+    domain: domainOf(parseUrl(row.url)!.host),
+    author: row.author,
+    site: row.site,
+    savedAt: row.savedAt,
+  }));
 }
