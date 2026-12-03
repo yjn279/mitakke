@@ -33,6 +33,7 @@ describe('entry points never throw', () => {
   const metricsModule = () => {
     jest.resetModules();
     jest.doMock('expo-file-system', () => ({ File: jest.fn(() => ({ write: jest.fn() })), Paths: { document: '/documents' } }));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('./metrics') as typeof import('./metrics');
   };
 
