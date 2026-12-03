@@ -47,10 +47,11 @@ import {
   type Fit,
   type Size,
 } from '../graph/fit';
-import { chooseLabels, type LabelCandidate } from '../graph/labels';
-import { HUB_TABLE, hubDiameter, labelPriority, specOf } from '../graph/hubs';
+import { levelOfDetail, LABEL_GAP, type Detail } from '../graph/detail';
+import { DOT_MAX, itemSpacing } from '../graph/dots';
+import { HUB_TABLE, hubDiameter, specOf } from '../graph/hubs';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
-import { HUB_TAG_RADIUS, pickHubTags, pickStickers, STICKER_SIZE } from '../graph/stickers';
+import { HUB_TAG_RADIUS, STICKER_SIZE } from '../graph/stickers';
 import { strings } from '../i18n';
 import { lab } from '../labGate';
 import { palette } from '../theme';
@@ -62,7 +63,6 @@ import type { Laid } from './useGraphLayout';
 /** Free space kept around the graph at first, in points */
 const MARGIN = 40;
 /** Sizes in points on screen, whatever the zoom */
-const ITEM_DIAMETER = 6.4;
 const HALO_FACTOR = 2.6;
 const HALO_OPACITY = 0.14;
 const EDGE_WIDTH = 0.8;
@@ -72,7 +72,6 @@ const TOUCH_SLOP = 14;
 const DIMMED = 0.14;
 const LABEL_FONT_SIZE = 12;
 const LABEL_MAX_WIDTH = 150;
-const LABEL_GAP = 4;
 const LABEL_PAD = 3;
 const FADE_MS = 200;
 const DECELERATION = 0.996;
@@ -81,13 +80,14 @@ const NO_BOUNDS: Bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
 type Hub = Extract<Graph['nodes'][number], { kind: 'hub' }>;
 type ViewState = { scale: number; x: number; y: number };
-type Label = LabelCandidate & { paragraph: SkParagraph; x: number; y: number; offset: number };
+type Label = { id: string; paragraph: SkParagraph; width: number; height: number; x: number; y: number; offset: number };
 type DotGroup = { key: string; color: string; diameter: number; opacity: number; points: SkPoint[] };
 
 const dismissKeyboard = () => Keyboard.dismiss();
 
 const specOfHub = (hub: Hub) => specOf(HUB_TABLE, hub.hubKind);
 const diameterOfHub = (hub: Hub) => hubDiameter(specOfHub(hub), hub.degree);
+const nameOfHub = (hub: Hub) => (specOfHub(hub).byPlatform ? strings.platform[hub.platform] : hub.label);
 
 /** Dots that keep their size on screen: the stroke width is divided by the live zoom. */
 function Dots({ group, scale }: { group: DotGroup; scale: SharedValue<number> }) {
@@ -193,7 +193,6 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     () => (settled.fit === fit ? settled.view : { scale: fit.scale, x: fit.x, y: fit.y }),
     [settled, fit],
   );
-  const labelScale = settledView.scale;
 
   // A new layout or screen size starts from the overview, unless a finger has moved the view while the first layout
   // was still running. The first appearance fades in.
@@ -225,20 +224,60 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     [pickedNode, items],
   );
 
-  // The items drawn as stickers (and the hubs as tags) are chosen for the view where the last gesture ended, once the
-  // layout is done. Everything else is a dot.
-  const stickerIds = useMemo(() => {
-    if (!laid.settled) return [];
-    const points = laid.graph.nodes.filter((node) => node.kind === 'item').map((node) => ({ id: node.id, ...positions.get(node.id)! }));
-    return pickStickers(points, settledView, size);
-  }, [laid.settled, laid.graph, positions, settledView, size]);
-  const tagIds = useMemo(() => {
-    if (stickerIds.length === 0) return [];
-    const points = laid.graph.nodes.filter((node) => node.kind === 'hub').map((node) => ({ id: node.id, ...positions.get(node.id)! }));
-    return pickHubTags(points, settledView, size);
-  }, [laid.graph, positions, settledView, size, stickerIds]);
+  // Label text is made once per layout. Skia's Paragraph falls back to other system fonts per character,
+  // which keeps Japanese names readable.
+  const paragraphs = useMemo(() => {
+    const result = new Map<string, SkParagraph>();
+    if (!isSettled) return result;
+    const make = (text: string, color: string, weight: 400 | 600): SkParagraph => {
+      const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center, maxLines: 1, ellipsis: '…' })
+        .pushStyle({
+          color: Skia.Color(color),
+          fontSize: LABEL_FONT_SIZE,
+          fontFamilies: ['Helvetica Neue'],
+          fontStyle: { weight },
+        })
+        .addText(text)
+        .pop()
+        .build();
+      paragraph.layout(LABEL_MAX_WIDTH);
+      return paragraph;
+    };
+    for (const node of laid.graph.nodes) {
+      if (node.kind !== 'hub') continue;
+      result.set(node.id, make(nameOfHub(node), specOfHub(node).byPlatform ? palette.text : palette.textSecondary, specOfHub(node).byPlatform ? 600 : 400));
+    }
+    return result;
+  }, [laid.graph, isSettled]);
+
+  // Spacing between neighbouring items, once the layout is done
+  const spacing = useMemo(
+    () => (isSettled ? itemSpacing(laid.graph.nodes.filter((node) => node.kind === 'item').map((node) => positions.get(node.id)!)) : Infinity),
+    [isSettled, laid.graph, positions],
+  );
+
+  // What is drawn as a sticker, a tag, a label, and how big the dots are, is decided from the screen space of the view
+  // where the last gesture ended, once the layout is done. Everything else is a dot.
+  const detail = useMemo<Detail>(() => {
+    if (!isSettled) return { stickers: [], tags: [], labels: [], dotDiameter: DOT_MAX, lineOpacity: 1 };
+    return levelOfDetail({
+      graph: laid.graph,
+      positions,
+      spacing,
+      view: settledView,
+      size,
+      nameOf: nameOfHub,
+      measure: (hub) => {
+        const paragraph = paragraphs.get(hub.id)!;
+        return { width: paragraph.getLongestLine(), height: paragraph.getHeight() };
+      },
+    });
+  }, [isSettled, laid.graph, positions, spacing, settledView, size, paragraphs]);
+  const stickerIds = detail.stickers;
+  const tagIds = useMemo(() => detail.tags.map((tag) => tag.id), [detail.tags]);
   const stickerSet = useMemo(() => new Set(stickerIds), [stickerIds]);
   const tagSet = useMemo(() => new Set(tagIds), [tagIds]);
+  const itemDiameter = detail.dotDiameter;
 
   // Where a touch lands. A sticker or a tag is as big as it is drawn.
   const targets = useMemo<Target[]>(() => {
@@ -246,9 +285,9 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       const at = positions.get(node.id)!;
       if (stickerSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: STICKER_SIZE / 2, shrinks: true };
       if (tagSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: HUB_TAG_RADIUS, shrinks: true };
-      return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? diameterOfHub(node) : ITEM_DIAMETER) / 2 };
+      return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? diameterOfHub(node) : itemDiameter) / 2 };
     });
-  }, [laid.graph, positions, stickerSet, tagSet]);
+  }, [laid.graph, positions, stickerSet, tagSet, itemDiameter]);
 
   const onTap = useCallback(
     (x: number, y: number, viewScale: number, viewX: number, viewY: number) => {
@@ -389,77 +428,31 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     }
     for (const node of laid.graph.nodes) {
       if (stickerSet.has(node.id) || tagSet.has(node.id)) continue;
-      add('dot', node, node.kind === 'hub' ? diameterOfHub(node) : ITEM_DIAMETER, 1);
+      add('dot', node, node.kind === 'hub' ? diameterOfHub(node) : itemDiameter, 1);
     }
     return [...groups.values()];
-  }, [laid.graph, positions, isDimmed, colorOf, stickerSet, tagSet]);
+  }, [laid.graph, positions, isDimmed, colorOf, stickerSet, tagSet, itemDiameter]);
 
-  // Label text is made once per layout. Skia's Paragraph falls back to other system fonts per character,
-  // which keeps Japanese names readable.
-  const paragraphs = useMemo(() => {
-    const result = new Map<string, SkParagraph>();
-    if (!isSettled) return result;
-    const make = (text: string, color: string, weight: 400 | 600): SkParagraph => {
-      const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center, maxLines: 1, ellipsis: '…' })
-        .pushStyle({
-          color: Skia.Color(color),
-          fontSize: LABEL_FONT_SIZE,
-          fontFamilies: ['Helvetica Neue'],
-          fontStyle: { weight },
-        })
-        .addText(text)
-        .pop()
-        .build();
-      paragraph.layout(LABEL_MAX_WIDTH);
-      return paragraph;
-    };
-    for (const node of laid.graph.nodes) {
-      if (node.kind !== 'hub') continue;
-      const isPlatform = specOfHub(node).byPlatform;
-      result.set(
-        node.id,
-        make(isPlatform ? strings.platform[node.platform] : node.label, isPlatform ? palette.text : palette.textSecondary, isPlatform ? 600 : 400),
-      );
-    }
-    return result;
-  }, [laid.graph, isSettled]);
-
-  // Labels are chosen for the zoom the last pinch ended at: a hub gets its label when there is room for it, so
-  // zooming in shows more. Panning does not change the choice.
-  const labels = useMemo(() => {
-    const centerX = (bounds.minX + bounds.maxX) / 2;
-    const centerY = (bounds.minY + bounds.maxY) / 2;
-    const candidates: Label[] = [];
-    for (const node of laid.graph.nodes) {
-      if (node.kind !== 'hub' || isDimmed(node.id) || tagSet.has(node.id)) continue;
-      const paragraph = paragraphs.get(node.id);
-      if (!paragraph) continue;
-      const at = positions.get(node.id)!;
-      const width = paragraph.getLongestLine();
-      const height = paragraph.getHeight();
-      const spec = specOfHub(node);
-      const offset = diameterOfHub(node) / 2 + LABEL_GAP;
-      const cx = (at.x - centerX) * labelScale + size.width / 2;
-      const top = (at.y - centerY) * labelScale + size.height / 2 + offset;
-      candidates.push({
-        id: node.id,
-        left: cx - width / 2,
-        top,
-        width,
-        height,
-        required: spec.required,
-        priority: labelPriority(spec, node.degree),
-        paragraph,
-        x: at.x,
-        y: at.y,
-        offset,
-      });
-    }
-    // The overview is centered on the screen, so labels there must fit its width. Zoomed in, the screen shows a part.
-    const overview = labelScale <= fit.scale * 1.01;
-    const shown = chooseLabels(candidates, overview ? size.width : null);
-    return candidates.filter((candidate) => shown.has(candidate.id));
-  }, [laid.graph, positions, size, bounds, labelScale, fit, paragraphs, isDimmed, tagSet]);
+  // Labels follow the hubs of the last settled view; hubs left out of the emphasis have none
+  const labels = useMemo<Label[]>(
+    () =>
+      detail.labels
+        .filter((label) => !isDimmed(label.id))
+        .map((label) => {
+          const node = nodeById.get(label.id) as Hub;
+          const at = positions.get(label.id)!;
+          return {
+            id: label.id,
+            paragraph: paragraphs.get(label.id)!,
+            width: label.width,
+            height: label.height,
+            x: at.x,
+            y: at.y,
+            offset: diameterOfHub(node) / 2 + LABEL_GAP,
+          };
+        }),
+    [detail.labels, isDimmed, nodeById, positions, paragraphs],
+  );
 
   const stickers = useMemo<StickerSpec[]>(
     () =>
@@ -503,8 +496,8 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
           accessibilityLabel={strings.viewConnections}>
           <Canvas style={styles.canvas}>
             <Group transform={transform}>
-              <Edges path={edgePaths.faint} color={palette.muted} opacity={emphasised ? DIMMED : 1} scale={scale} />
-              <Edges path={edgePaths.strong} color={palette.muted} opacity={1} scale={scale} />
+              <Edges path={edgePaths.faint} color={palette.muted} opacity={(emphasised ? DIMMED : 1) * detail.lineOpacity} scale={scale} />
+              <Edges path={edgePaths.strong} color={palette.muted} opacity={detail.lineOpacity} scale={scale} />
               {dotGroups.map((group) => (
                 <Dots key={group.key} group={group} scale={scale} />
               ))}
