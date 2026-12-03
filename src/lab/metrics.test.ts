@@ -3,12 +3,12 @@ import { snapshot, type Metrics } from './metrics';
 jest.mock('expo-file-system', () => ({ File: jest.fn(), Paths: { document: '/documents' } }));
 
 const KEYS = [
-  'updatedAt', 'items', 'layoutMs', 'firstDrawMs', 'dots', 'stickers', 'labels', 'heapMB', 'jsNativeMB',
+  'updatedAt', 'screen', 'items', 'layoutMs', 'firstDrawMs', 'dots', 'stickers', 'labels', 'heapMB', 'jsNativeMB',
   'frameP50Ms', 'frameP95Ms', 'frameMaxMs', 'frameCount', 'renders', 'error',
 ];
 
 const measured: Metrics = {
-  items: 1000, layoutMs: 850, firstDrawMs: 900, dots: 700, stickers: 40, labels: 9, heapMB: 31.5, jsNativeMB: 12.2,
+  screen: 'graph', items: 1000, layoutMs: 850, firstDrawMs: 900, dots: 700, stickers: 40, labels: 9, heapMB: 31.5, jsNativeMB: 12.2,
   frame: { p50: 16.7, p95: 18, max: 40.1, count: 60 }, renders: 2, error: null,
 };
 
@@ -26,6 +26,26 @@ describe('snapshot', () => {
     expect(json.heapMB).toBeNull();
     expect(json.frameP95Ms).toBeNull();
     expect(JSON.parse(JSON.stringify(json))).toHaveProperty('frameMaxMs', null);
+  });
+});
+
+describe('screenShown', () => {
+  it('starts the frame values over and records the screen, keeping the layout values', () => {
+    jest.resetModules();
+    jest.doMock('expo-file-system', () => ({ File: jest.fn(() => ({ write: jest.fn() })), Paths: { document: '/documents' } }));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const m = require('./metrics') as typeof import('./metrics');
+    m.setMemorySource(() => ({ heapMB: null, jsNativeMB: null }));
+    m.layoutStarted(10);
+    m.layoutFinished();
+    m.screenShown('graph');
+    m.frameSample(1200);
+    expect(m.getMetrics().frame).not.toBeNull();
+    m.screenShown('cards');
+    expect(m.getMetrics()).toMatchObject({ screen: 'cards', frame: null, items: 10 });
+    m.frameSample(1200);
+    expect(m.getMetrics().frame).toMatchObject({ count: 1 });
+    expect(m.getMetrics().error).toBeNull();
   });
 });
 

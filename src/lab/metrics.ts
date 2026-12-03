@@ -5,7 +5,12 @@
 import { summarize, type FrameStats } from './frameStats';
 import { writeMetrics } from './persist';
 
+/** The screen whose frame intervals are being measured */
+export type Screen = 'cards' | 'graph';
+
 export type Metrics = {
+  /** The screen the frame values belong to; null before any screen is measured */
+  screen: Screen | null;
   /** Item nodes of the layout that is running or done */
   items: number | null;
   layoutMs: number | null;
@@ -26,6 +31,7 @@ export type Metrics = {
 };
 
 const EMPTY: Metrics = {
+  screen: null,
   items: null,
   layoutMs: null,
   firstDrawMs: null,
@@ -95,6 +101,7 @@ function memory(): MemoryStats {
 export function snapshot(m: Metrics, at: Date) {
   return {
     updatedAt: at.toISOString(),
+    screen: m.screen,
     items: m.items,
     layoutMs: m.layoutMs,
     firstDrawMs: m.firstDrawMs,
@@ -165,6 +172,14 @@ export const drawn = guarded((counts: { dots: number; stickers: number; labels: 
   update({ ...counts, firstDrawMs });
   if (first) log(`first draw ms=${firstDrawMs}`);
   log(`drawn dots=${counts.dots} stickers=${counts.stickers} labels=${counts.labels}`);
+});
+
+/** A screen started to be measured: its frame values start over, the layout values stay. */
+export const screenShown = guarded((screen: Screen) => {
+  pending = [];
+  pendingMs = 0;
+  update({ screen, frame: null });
+  log(`screen ${screen}`);
 });
 
 /** The graph screen committed once more. */

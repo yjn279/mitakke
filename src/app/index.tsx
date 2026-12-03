@@ -327,6 +327,7 @@ export default function HomeScreen() {
               bottomInset={insets.bottom}
               empty={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : null}
             />
+            {lab && view === 'list' && <lab.CardsProbe />}
             <LinearGradient
               colors={[palette.paper, `${palette.paper}00`]}
               pointerEvents="none"
