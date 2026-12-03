@@ -32,10 +32,12 @@ export function LabPanel() {
     `layout ${value(metrics.layoutMs, ' ms')}`,
     `first draw ${value(metrics.firstDrawMs, ' ms')}`,
     `drawn dots ${value(metrics.dots, '')} / stickers ${value(metrics.stickers, '')} / labels ${value(metrics.labels, '')}`,
-    `JS heap ${value(metrics.heapMB, ' MB')}`,
+    `JS heap ${value(metrics.heapMB, ' MB')} / JS native ${value(metrics.jsNativeMB, ' MB')}`,
+    `renders ${metrics.renders}`,
     metrics.frame
       ? `frame p50 ${metrics.frame.p50} / p95 ${metrics.frame.p95} / max ${metrics.frame.max} ms`
       : 'frame -',
+    ...(metrics.error ? [`ERROR ${metrics.error}`] : []),
   ];
 
   return (
