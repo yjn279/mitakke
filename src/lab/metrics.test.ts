@@ -28,3 +28,40 @@ describe('snapshot', () => {
     expect(JSON.parse(JSON.stringify(json))).toHaveProperty('frameMaxMs', null);
   });
 });
+
+describe('entry points never throw', () => {
+  const metricsModule = () => {
+    jest.resetModules();
+    jest.doMock('expo-file-system', () => ({ File: jest.fn(() => ({ write: jest.fn() })), Paths: { document: '/documents' } }));
+    return require('./metrics') as typeof import('./metrics');
+  };
+
+  it('keeps memory fields null without an error when the engine reports none', () => {
+    const m = metricsModule();
+    m.setMemorySource(() => ({ heapMB: null, jsNativeMB: null }));
+    m.layoutStarted(10);
+    expect(() => m.layoutFinished()).not.toThrow();
+    const state = m.getMetrics();
+    expect(state.layoutMs).not.toBeNull();
+    expect(state.heapMB).toBeNull();
+    expect(state.jsNativeMB).toBeNull();
+    expect(state.error).toBeNull();
+  });
+
+  it('records a failing collector in error instead of throwing', () => {
+    const m = metricsModule();
+    m.setMemorySource(() => {
+      throw new Error('collector broke');
+    });
+    m.layoutStarted(10);
+    expect(() => m.layoutFinished()).not.toThrow();
+    expect(m.getMetrics().error).toBe('collector broke');
+    expect(() => m.frameSample(1500)).not.toThrow();
+  });
+
+  it('records a layout end without a start', () => {
+    const m = metricsModule();
+    expect(() => m.layoutFinished()).not.toThrow();
+    expect(m.getMetrics().error).toContain('without layoutStarted');
+  });
+});

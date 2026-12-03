@@ -56,13 +56,39 @@ function log(message: string) {
 
 const MB = (bytes: number) => Math.round((bytes / 1024 / 1024) * 10) / 10;
 
-/** The JS engine's memory, in MB. Throws when the engine does not report it. */
-function memory(): { heapMB: number; jsNativeMB: number } {
-  const stats = (globalThis as { HermesInternal?: { getInstrumentedStats?: () => Record<string, number> } }).HermesInternal?.getInstrumentedStats?.();
+type MemoryStats = { heapMB: number | null; jsNativeMB: number | null };
+
+/** The JS engine's memory, in MB. Release Hermes may not report it; then both are null (by design, not an error). */
+function engineMemory(): MemoryStats {
+  const hermes = (globalThis as { HermesInternal?: { getInstrumentedStats?: () => Record<string, number> } }).HermesInternal;
+  let stats: Record<string, number> | undefined;
+  try {
+    stats = hermes?.getInstrumentedStats?.();
+  } catch {
+    stats = undefined;
+  }
   if (!stats || typeof stats.js_heapSize !== 'number' || typeof stats.js_mallocSize !== 'number') {
-    throw new Error('The JS engine does not report its memory');
+    return { heapMB: null, jsNativeMB: null };
   }
   return { heapMB: MB(stats.js_heapSize), jsNativeMB: MB(stats.js_mallocSize) };
+}
+
+let memorySource: () => MemoryStats = engineMemory;
+let memoryNoted = false;
+
+/** Replaces where memory is read from (tests only). */
+export function setMemorySource(source: () => MemoryStats) {
+  memorySource = source;
+  memoryNoted = false;
+}
+
+function memory(): MemoryStats {
+  const stats = memorySource();
+  if (stats.heapMB === null && !memoryNoted) {
+    memoryNoted = true;
+    log('JS memory is not reported by this engine; heapMB and jsNativeMB stay null');
+  }
+  return stats;
 }
 
 /** Everything the metrics file holds. Values not measured yet stay `null`; nothing is filled in. */
@@ -89,7 +115,11 @@ export function snapshot(m: Metrics, at: Date) {
 /** A measurement failed: keep the message for the screen and the file, and log it. */
 export function failed(e: unknown) {
   const message = e instanceof Error ? e.message : String(e);
-  update({ error: message });
+  try {
+    update({ error: message });
+  } catch {
+    // A listener failed; the log below still records the failure.
+  }
   log(`ERROR ${message}`);
 }
 
@@ -101,52 +131,59 @@ function persist() {
   }
 }
 
-export function layoutStarted(items: number) {
+/** Lab code must never throw into the app: a failure is recorded in the metrics (screen and file) instead. */
+function guarded<A extends unknown[]>(work: (...args: A) => void): (...args: A) => void {
+  return (...args) => {
+    try {
+      work(...args);
+    } catch (e) {
+      failed(e);
+    }
+  };
+}
+
+export const layoutStarted = guarded((items: number) => {
   startedAt = performance.now();
   pending = [];
   pendingMs = 0;
   update({ ...EMPTY, items });
   log(`layout start items=${items}`);
-}
+});
 
-export function layoutFinished() {
+export const layoutFinished = guarded(() => {
   if (startedAt === null) throw new Error('layoutFinished without layoutStarted');
   const layoutMs = Math.round(performance.now() - startedAt);
   update({ layoutMs, ...memory() });
   log(`layout done ms=${layoutMs}`);
   persist();
-}
+});
 
 /** What the screen draws now. The first call with something drawn after a layout start gives the first-draw time. */
-export function drawn(counts: { dots: number; stickers: number; labels: number }) {
+export const drawn = guarded((counts: { dots: number; stickers: number; labels: number }) => {
   const first = startedAt !== null && metrics.firstDrawMs === null && counts.dots + counts.stickers > 0;
   const firstDrawMs = first ? Math.round(performance.now() - startedAt!) : metrics.firstDrawMs;
   update({ ...counts, firstDrawMs });
   if (first) log(`first draw ms=${firstDrawMs}`);
   log(`drawn dots=${counts.dots} stickers=${counts.stickers} labels=${counts.labels}`);
-}
+});
 
 /** The graph screen committed once more. */
-export function rendered() {
+export const rendered = guarded(() => {
   update({ renders: metrics.renders + 1 });
-}
+});
 
 /** One frame interval from the UI thread. Every second of frames is summarized, shown and written to the file. */
-export function frameSample(interval: number) {
-  try {
-    pending.push(interval);
-    pendingMs += interval;
-    if (pendingMs < 1000) return;
-    const frame = summarize(pending);
-    pending = [];
-    pendingMs = 0;
-    update({ frame, ...memory() });
-    log(`frame ms p50=${frame.p50} p95=${frame.p95} max=${frame.max} n=${frame.count} heapMB=${metrics.heapMB} renders=${metrics.renders}`);
-    persist();
-  } catch (e) {
-    failed(e);
-  }
-}
+export const frameSample = guarded((interval: number) => {
+  pending.push(interval);
+  pendingMs += interval;
+  if (pendingMs < 1000) return;
+  const frame = summarize(pending);
+  pending = [];
+  pendingMs = 0;
+  update({ frame, ...memory() });
+  log(`frame ms p50=${frame.p50} p95=${frame.p95} max=${frame.max} n=${frame.count} heapMB=${metrics.heapMB} renders=${metrics.renders}`);
+  persist();
+});
 
 export const getMetrics = () => metrics;
 
