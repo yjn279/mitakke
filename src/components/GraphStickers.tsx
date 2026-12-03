@@ -6,7 +6,9 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 import type { Item } from '../db';
 import { stickerScale, stickerTilt, STICKER_SIZE } from '../graph/stickers';
 import { strings } from '../i18n';
+import { coverBox } from '../lib/masonry';
 import type { Platform } from '../lib/url';
+import { thumbnailRatio } from '../meta/imageRatio';
 import { thumbnailUri } from '../meta/thumbnails';
 import { border, fontSize, palette, radius, shadow, spacing } from '../theme';
 import { Shadowed } from './Shadowed';
@@ -53,7 +55,8 @@ export type StickerSpec = {
 
 /**
  * An item as a sticker: its photo with a white border, or a white memo with two lines in the site's colour.
- * The photo is loaded at the sticker's size (`enforceEarlyResizing`), never at full size.
+ * The photo is loaded at the sticker's size (`enforceEarlyResizing`), never at full size. It is laid out to fill the face
+ * (`coverBox`) because it is decoded to fit inside its view, which would otherwise leave the short side soft.
  */
 function Sticker({ spec, view }: { spec: StickerSpec; view: LiveView }) {
   const { item, color, picked } = spec;
@@ -69,7 +72,7 @@ function Sticker({ spec, view }: { spec: StickerSpec; view: LiveView }) {
             {item && item.thumbnail !== '' ? (
               <Image
                 source={{ uri: thumbnailUri(item.thumbnail) }}
-                style={StyleSheet.absoluteFill}
+                style={coverBox(thumbnailRatio(item.thumbnail) ?? 1, STICKER_SIZE - 2 * border.graphSticker)}
                 contentFit="cover"
                 enforceEarlyResizing
                 recyclingKey={item.id}
