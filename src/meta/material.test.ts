@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
+import { parseMeta } from './html';
 import { firstParagraph, hashtagsIn, pageMaterial, pageTags } from './material';
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf8');
@@ -57,5 +58,44 @@ describe('hashtagsIn', () => {
 
   it('is empty without hashtags', () => {
     expect(hashtagsIn('plain', null)).toEqual([]);
+  });
+});
+
+describe('hostile input stays fast', () => {
+  const size = 1_900_000;
+  const fast = (run: () => unknown) => {
+    const started = Date.now();
+    run();
+    expect(Date.now() - started).toBeLessThan(500);
+  };
+  const repeat = (unit: string) => unit.repeat(Math.ceil(size / unit.length));
+
+  it.each([
+    ['unclosed <p>', '<p>'],
+    ['<p with no end', '<p class="a" '],
+    ['unclosed <script>', '<script>'],
+    ['unclosed comments', '<!-- '],
+    ['unclosed <nav>', '<nav>x'],
+    ['unclosed <meta quote', '<meta content="'],
+    ['unclosed <title>', '<title>'],
+    ['unclosed tags inside a paragraph', '<p>' + '<a '.repeat(1000)],
+  ])('%s', (_name, unit) => {
+    const html = repeat(unit);
+    fast(() => pageMaterial(html));
+    fast(() => parseMeta(html, 'https://a.test/'));
+  });
+
+  it('thousands of meta tags, same key or distinct', () => {
+    const same = repeat('<meta property="article:tag" content="t">');
+    fast(() => pageMaterial(same));
+    expect(pageMaterial(same).pageTags).toEqual(['t']);
+    const distinct = Array.from({ length: 20000 }, (_, i) => `<meta property="article:tag" content="t${i}">`).join('');
+    fast(() => pageMaterial(distinct));
+    expect(pageMaterial(distinct).pageTags).toHaveLength(12);
+  });
+
+  it('still extracts from a normal page after a hostile part', () => {
+    const html = `<script>${'<'.repeat(1000)}</script>${fixture('article.html')}`;
+    expect(pageMaterial(html).firstParagraph.startsWith('富士山の吉田ルート')).toBe(true);
   });
 });

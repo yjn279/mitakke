@@ -3,7 +3,7 @@
 import { siteName } from '../lib/site';
 import { parseUrl, platformOf } from '../lib/url';
 import { ContentError, TransientError } from './errors';
-import { parseMeta } from './html';
+import { metaTags, parseMeta } from './html';
 import { EMPTY_MATERIAL, hashtagsIn, pageMaterial, type Material } from './material';
 import type { BodyKind } from './body';
 import {
@@ -80,9 +80,10 @@ async function lookup(
       // The watch page gives the description and the video tags. Like X, its failure keeps the item ok and its reason is kept.
       try {
         const watch = await getOk(io, fetchUrl(url), 'html');
-        const meta = parseMeta(watch.text, watch.url);
+        const tags = metaTags(watch.text);
+        const meta = parseMeta(watch.text, watch.url, tags);
         const description = meta.description === YOUTUBE_GENERIC_DESCRIPTION ? null : meta.description;
-        return { found: { ...found, description }, warning: null, material: { pageTags: pageMaterial(watch.text).pageTags } };
+        return { found: { ...found, description }, warning: null, material: { pageTags: pageMaterial(watch.text, tags).pageTags } };
       } catch (e) {
         return { found, warning: `YouTube page fetch failed: ${message(e)}` };
       }
@@ -118,8 +119,14 @@ async function lookup(
     }
     case 'web': {
       const page = await getOk(io, fetchUrl(url), 'html');
-      const meta = parseMeta(page.text, page.url);
-      return { found: { ...meta, author: null }, warning: null, ogSiteName: meta.siteName, material: pageMaterial(page.text) };
+      const tags = metaTags(page.text);
+      const meta = parseMeta(page.text, page.url, tags);
+      return {
+        found: { ...meta, author: null },
+        warning: null,
+        ogSiteName: meta.siteName,
+        material: pageMaterial(page.text, tags),
+      };
     }
   }
 }

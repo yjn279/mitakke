@@ -1,5 +1,7 @@
 /** Extraction from HTML (pure; no DOM). Order: OGP, Twitter card, <title>. */
 
+import { MAX_MATERIAL_ITEMS, MAX_META_TAGS, MAX_SCAN_CHARS } from './limits';
+
 const NAMED_ENTITIES = new Map([
   ['amp', '&'],
   ['lt', '<'],
@@ -27,14 +29,21 @@ export function tidy(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-const META_TAG = /<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
+const META_TAG = /<meta\b((?:[^>"']|"[^"]{0,2000}"|'[^']{0,2000}'){0,500})>/gi;
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
-/** `<meta>` property / name to content. `first` keeps the first of the same key; `all` keeps every value. Empty values are left out. */
-export function metaTags(html: string): { first: Map<string, string>; all: Map<string, string[]> } {
+export type MetaTags = { first: Map<string, string>; all: Map<string, string[]> };
+
+/**
+ * `<meta>` property / name to content, read once per page from the first MAX_SCAN_CHARS characters (at most MAX_META_TAGS tags).
+ * `first` keeps the first of the same key; `all` keeps up to MAX_MATERIAL_ITEMS values per key. Empty values are left out.
+ */
+export function metaTags(html: string): MetaTags {
   const first = new Map<string, string>();
   const all = new Map<string, string[]>();
-  for (const tag of html.matchAll(META_TAG)) {
+  let count = 0;
+  for (const tag of html.slice(0, MAX_SCAN_CHARS).matchAll(META_TAG)) {
+    if (++count > MAX_META_TAGS) break;
     const attributes = new Map<string, string>();
     for (const attribute of tag[1].matchAll(ATTRIBUTE)) {
       const key = attribute[1].toLowerCase();
@@ -44,7 +53,9 @@ export function metaTags(html: string): { first: Map<string, string>; all: Map<s
     const content = tidy(decodeEntities(attributes.get('content') ?? ''));
     if (!key || !content) continue;
     if (!first.has(key)) first.set(key, content);
-    all.set(key, [...(all.get(key) ?? []), content]);
+    const values = all.get(key) ?? [];
+    if (values.length < MAX_MATERIAL_ITEMS) values.push(content);
+    all.set(key, values);
   }
   return { first, all };
 }
@@ -77,9 +88,9 @@ function firstOf(tags: Map<string, string>, keys: string[]): string | null {
   return null;
 }
 
-export function parseMeta(html: string, pageUrl: string): PageMeta {
-  const tags = metaTags(html).first;
-  const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+export function parseMeta(html: string, pageUrl: string, meta: MetaTags = metaTags(html)): PageMeta {
+  const tags = meta.first;
+  const titleTag = /<title\b[^>]{0,500}>([\s\S]{0,2000}?)<\/title>/i.exec(html.slice(0, MAX_SCAN_CHARS));
   const image = firstOf(tags, ['og:image', 'twitter:image', 'twitter:image:src']);
   return {
     title: firstOf(tags, ['og:title', 'twitter:title']) ?? (titleTag ? tidy(decodeEntities(titleTag[1])) || null : null),
