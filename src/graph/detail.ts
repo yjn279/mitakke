@@ -1,6 +1,6 @@
 /** What to draw for a view, decided from the space on screen (pure): no count of items is compared against a limit. */
 import type { Graph } from './build';
-import { dotDiameter, lineDensity, lineOpacity } from './dots';
+import { dotDiameter, hubDotDiameter, hubDotScale, lineDensity, lineOpacity } from './dots';
 import type { Size } from './fit';
 import { HUB_TABLE, hubDiameter, labelPriority, specOf } from './hubs';
 import { chooseLabels, type Box, type LabelCandidate } from './labels';
@@ -24,6 +24,8 @@ export type Detail = {
   dotDiameter: number;
   /** Opacity of the lines */
   lineOpacity: number;
+  /** How much hub dots shrink on screen, 1 being full size (see `hubDotScale`) */
+  hubScale: number;
 };
 
 export type DetailInput = {
@@ -31,6 +33,8 @@ export type DetailInput = {
   positions: Positions;
   /** The middle distance between neighbouring items, in layout units (see `itemSpacing`) */
   spacing: number;
+  /** The middle distance between neighbouring hubs, in layout units. Infinity when hubs are not crowded. */
+  hubSpacing?: number;
   view: ViewTransform;
   size: Size;
   /** The text of a hub's tag and label */
@@ -45,7 +49,8 @@ export type DetailInput = {
  * Tags first (they are the largest), then stickers where no tag is, then labels where neither is. Each looks at the
  * view's screen space only, so a view of 10 items and a view of 10,000 follow the same rule.
  */
-export function levelOfDetail({ graph, positions, spacing, view, size, nameOf, measure, skipLabel }: DetailInput): Detail {
+export function levelOfDetail({ graph, positions, spacing, hubSpacing = Infinity, view, size, nameOf, measure, skipLabel }: DetailInput): Detail {
+  const hubScale = hubDotScale(hubSpacing * view.scale);
   const hubs = graph.nodes.filter((node) => node.kind === 'hub');
   const items = graph.nodes.filter((node) => node.kind === 'item').map((node) => ({ id: node.id, ...positions.get(node.id)! }));
 
@@ -79,7 +84,7 @@ export function levelOfDetail({ graph, positions, spacing, view, size, nameOf, m
     candidates.push({
       id: hub.id,
       left: x - width / 2,
-      top: y + hubDiameter(spec, hub.degree) / 2 + LABEL_GAP,
+      top: y + hubDotDiameter(hubDiameter(spec, hub.degree), hubScale) / 2 + LABEL_GAP,
       width,
       height,
       required: spec.required,
@@ -94,5 +99,6 @@ export function levelOfDetail({ graph, positions, spacing, view, size, nameOf, m
     labels: candidates.filter((candidate) => shown.has(candidate.id)),
     dotDiameter: dotDiameter(spacing * view.scale),
     lineOpacity: lineOpacity(lineDensity(graph, positions, view, size)),
+    hubScale,
   };
 }

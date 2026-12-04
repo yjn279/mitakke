@@ -2,14 +2,16 @@ import {
   Canvas,
   Group,
   Paragraph,
-  Path,
-  Points,
+  PaintStyle,
+  Picture,
+  PointMode,
   RoundedRect,
   Skia,
+  StrokeCap,
   TextAlign,
+  createPicture,
   vec,
   type SkParagraph,
-  type SkPath,
   type SkPoint,
 } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -48,7 +50,7 @@ import {
   type Size,
 } from '../graph/fit';
 import { levelOfDetail, LABEL_GAP, type Detail } from '../graph/detail';
-import { DOT_MAX, itemSpacing } from '../graph/dots';
+import { DOT_MAX, hubDotDiameter, itemSpacing } from '../graph/dots';
 import { HUB_TABLE, hubDiameter, specOf } from '../graph/hubs';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { HUB_TAG_RADIUS, STICKER_SIZE } from '../graph/stickers';
@@ -65,7 +67,8 @@ const MARGIN = 40;
 /** Sizes in points on screen, whatever the zoom */
 const HALO_FACTOR = 2.6;
 const HALO_OPACITY = 0.14;
-const EDGE_WIDTH = 0.8;
+/** A hairline is a little heavier than the line width of 0.8 pt that is meant, so lines are drawn this much fainter */
+const HAIRLINE_FADE = 0.8;
 /** How much beyond a dot a touch still counts, in points */
 const TOUCH_SLOP = 14;
 /** Opacity of what is not emphasised */
@@ -89,26 +92,37 @@ const specOfHub = (hub: Hub) => specOf(HUB_TABLE, hub.hubKind);
 const diameterOfHub = (hub: Hub) => hubDiameter(specOfHub(hub), hub.degree);
 const nameOfHub = (hub: Hub) => (specOfHub(hub).byPlatform ? strings.platform[hub.platform] : hub.label);
 
-/** Dots that keep their size on screen: the stroke width is divided by the live zoom. */
-function Dots({ group, scale }: { group: DotGroup; scale: SharedValue<number> }) {
-  const { diameter } = group;
-  const strokeWidth = useDerivedValue(() => diameter / scale.get());
-  return (
-    <Points
-      points={group.points}
-      mode="points"
-      style="stroke"
-      strokeCap="round"
-      strokeWidth={strokeWidth}
-      color={group.color}
-      opacity={group.opacity}
-    />
-  );
-}
-
-function Edges({ path, color, opacity, scale }: { path: SkPath; color: string; opacity: number; scale: SharedValue<number> }) {
-  const strokeWidth = useDerivedValue(() => EDGE_WIDTH / scale.get());
-  return <Path path={path} style="stroke" strokeWidth={strokeWidth} color={color} opacity={opacity} />;
+/**
+ * The scene (lines, halos, dots) as one recorded picture in layout coordinates. It is drawn under the live view's matrix,
+ * so a gesture only moves a matrix: nothing is rebuilt per frame. Sizes in points are fixed for the zoom where the
+ * view last settled (`atScale`); they are made again when the next gesture ends.
+ */
+function recordScene(
+  lines: { strong: SkPoint[]; faint: SkPoint[] },
+  lineColor: string,
+  lineOpacity: { strong: number; faint: number },
+  dotGroups: DotGroup[],
+  atScale: number,
+  bounds: Bounds,
+): ReturnType<typeof createPicture> {
+  const pad = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY, 1);
+  const rect = Skia.XYWHRect(bounds.minX - pad, bounds.minY - pad, bounds.maxX - bounds.minX + 2 * pad, bounds.maxY - bounds.minY + 2 * pad);
+  const paint = (color: string, opacity: number, width: number) => {
+    const result = Skia.Paint();
+    result.setAntiAlias(true);
+    result.setStyle(PaintStyle.Stroke);
+    result.setStrokeCap(StrokeCap.Round);
+    result.setColor(Skia.Color(color));
+    result.setAlphaf(opacity);
+    // A width of 0 is a hairline: one device pixel at any zoom, so lines keep their look under the matrix
+    result.setStrokeWidth(width);
+    return result;
+  };
+  return createPicture((canvas) => {
+    if (lines.faint.length > 0) canvas.drawPoints(PointMode.Lines, lines.faint, paint(lineColor, lineOpacity.faint, 0));
+    if (lines.strong.length > 0) canvas.drawPoints(PointMode.Lines, lines.strong, paint(lineColor, lineOpacity.strong, 0));
+    for (const group of dotGroups) canvas.drawPoints(PointMode.Points, group.points, paint(group.color, group.opacity, group.diameter / atScale));
+  }, rect);
 }
 
 /** A label under its hub. It follows the live view, so it moves with the dots during a gesture. */
@@ -256,14 +270,20 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     [isSettled, laid.graph, positions],
   );
 
+  const hubSpacing = useMemo(
+    () => (isSettled ? itemSpacing(laid.graph.nodes.filter((node) => node.kind === 'hub').map((node) => positions.get(node.id)!)) : Infinity),
+    [isSettled, laid.graph, positions],
+  );
+
   // What is drawn as a sticker, a tag, a label, and how big the dots are, is decided from the screen space of the view
   // where the last gesture ended, once the layout is done. Everything else is a dot.
   const detail = useMemo<Detail>(() => {
-    if (!isSettled) return { stickers: [], tags: [], labels: [], dotDiameter: DOT_MAX, lineOpacity: 1 };
+    if (!isSettled) return { stickers: [], tags: [], labels: [], dotDiameter: DOT_MAX, lineOpacity: 1, hubScale: 1 };
     return levelOfDetail({
       graph: laid.graph,
       positions,
       spacing,
+      hubSpacing,
       view: settledView,
       size,
       nameOf: nameOfHub,
@@ -272,12 +292,14 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
         return { width: paragraph.getLongestLine(), height: paragraph.getHeight() };
       },
     });
-  }, [isSettled, laid.graph, positions, spacing, settledView, size, paragraphs]);
+  }, [isSettled, laid.graph, positions, spacing, hubSpacing, settledView, size, paragraphs]);
   const stickerIds = detail.stickers;
   const tagIds = useMemo(() => detail.tags.map((tag) => tag.id), [detail.tags]);
   const stickerSet = useMemo(() => new Set(stickerIds), [stickerIds]);
   const tagSet = useMemo(() => new Set(tagIds), [tagIds]);
   const itemDiameter = detail.dotDiameter;
+  const hubScale = detail.hubScale;
+  const hubDot = useCallback((hub: Hub) => hubDotDiameter(diameterOfHub(hub), hubScale), [hubScale]);
 
   // Where a touch lands. A sticker or a tag is as big as it is drawn.
   const targets = useMemo<Target[]>(() => {
@@ -285,9 +307,9 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       const at = positions.get(node.id)!;
       if (stickerSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: STICKER_SIZE / 2, shrinks: true };
       if (tagSet.has(node.id)) return { id: node.id, x: at.x, y: at.y, radius: HUB_TAG_RADIUS, shrinks: true };
-      return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? diameterOfHub(node) : itemDiameter) / 2 };
+      return { id: node.id, x: at.x, y: at.y, radius: (node.kind === 'hub' ? hubDot(node) : itemDiameter) / 2 };
     });
-  }, [laid.graph, positions, stickerSet, tagSet, itemDiameter]);
+  }, [laid.graph, positions, stickerSet, tagSet, itemDiameter, hubDot]);
 
   const onTap = useCallback(
     (x: number, y: number, viewScale: number, viewX: number, viewY: number) => {
@@ -382,19 +404,19 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
 
   const isDimmed = useCallback((id: string) => emphasised !== null && !emphasised.has(id), [emphasised]);
 
-  // Edges: strong ones between emphasised nodes, the rest faint. One path each.
-  const edgePaths = useMemo(() => {
-    const strong = Skia.PathBuilder.Make();
-    const faint = Skia.PathBuilder.Make();
+  // Edges as pairs of end points: strong ones between emphasised nodes, the rest faint
+  const edgeLines = useMemo(() => {
+    const strong: SkPoint[] = [];
+    const faint: SkPoint[] = [];
     for (const edge of laid.graph.edges) {
       const source = laid.graph.nodes[edge.source].id;
       const target = laid.graph.nodes[edge.target].id;
       const from = positions.get(source)!;
       const to = positions.get(target)!;
-      const builder = isDimmed(source) || isDimmed(target) ? faint : strong;
-      builder.moveTo(from.x, from.y).lineTo(to.x, to.y);
+      const list = isDimmed(source) || isDimmed(target) ? faint : strong;
+      list.push(vec(from.x, from.y), vec(to.x, to.y));
     }
-    return { strong: strong.build(), faint: faint.build() };
+    return { strong, faint };
   }, [laid.graph, positions, isDimmed]);
 
   /** The colour of a node: its site's, so that dots, tags and cards of one site match */
@@ -424,14 +446,14 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       groups.set(key, group);
     };
     for (const node of laid.graph.nodes) {
-      if (node.kind === 'hub' && !tagSet.has(node.id)) add('halo', node, diameterOfHub(node) * HALO_FACTOR, HALO_OPACITY);
+      if (node.kind === 'hub' && !tagSet.has(node.id)) add('halo', node, hubDot(node) * HALO_FACTOR, HALO_OPACITY);
     }
     for (const node of laid.graph.nodes) {
       if (stickerSet.has(node.id) || tagSet.has(node.id)) continue;
-      add('dot', node, node.kind === 'hub' ? diameterOfHub(node) : itemDiameter, 1);
+      add('dot', node, node.kind === 'hub' ? hubDot(node) : itemDiameter, 1);
     }
     return [...groups.values()];
-  }, [laid.graph, positions, isDimmed, colorOf, stickerSet, tagSet, itemDiameter]);
+  }, [laid.graph, positions, isDimmed, colorOf, stickerSet, tagSet, itemDiameter, hubDot]);
 
   // Labels follow the hubs of the last settled view; hubs left out of the emphasis have none
   const labels = useMemo<Label[]>(
@@ -448,10 +470,10 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
             height: label.height,
             x: at.x,
             y: at.y,
-            offset: diameterOfHub(node) / 2 + LABEL_GAP,
+            offset: hubDot(node) / 2 + LABEL_GAP,
           };
         }),
-    [detail.labels, isDimmed, nodeById, positions, paragraphs],
+    [detail.labels, isDimmed, nodeById, positions, paragraphs, hubDot],
   );
 
   const stickers = useMemo<StickerSpec[]>(
@@ -466,7 +488,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
   );
   const tags = useMemo<TagSpec[]>(
     () =>
-      tagIds.map((id) => {
+      detail.tags.map(({ id, shift }) => {
         const node = nodeById.get(id) as Hub;
         const at = positions.get(id)!;
         return {
@@ -475,14 +497,24 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
           y: at.y,
           platform: specOfHub(node).byPlatform ? node.platform : null,
           name: node.label,
+          shift,
           color: colorOf(node),
           dimmed: isDimmed(id),
           picked: id === picked,
         };
       }),
-    [tagIds, nodeById, positions, colorOf, isDimmed, picked],
+    [detail.tags, nodeById, positions, colorOf, isDimmed, picked],
   );
   const liveView = useMemo(() => ({ scale, x: tx, y: ty }), [scale, tx, ty]);
+
+  const lineOpacities = useMemo(
+    () => ({ strong: detail.lineOpacity * HAIRLINE_FADE, faint: (emphasised ? DIMMED : 1) * detail.lineOpacity * HAIRLINE_FADE }),
+    [detail.lineOpacity, emphasised],
+  );
+  const scenePicture = useMemo(
+    () => recordScene(edgeLines, palette.muted, lineOpacities, dotGroups, settledView.scale, bounds),
+    [edgeLines, lineOpacities, dotGroups, settledView.scale, bounds],
+  );
 
   const transform = useDerivedValue(() => [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: scale.get() }]);
 
@@ -496,11 +528,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
           accessibilityLabel={strings.viewConnections}>
           <Canvas style={styles.canvas}>
             <Group transform={transform}>
-              <Edges path={edgePaths.faint} color={palette.muted} opacity={(emphasised ? DIMMED : 1) * detail.lineOpacity} scale={scale} />
-              <Edges path={edgePaths.strong} color={palette.muted} opacity={detail.lineOpacity} scale={scale} />
-              {dotGroups.map((group) => (
-                <Dots key={group.key} group={group} scale={scale} />
-              ))}
+              <Picture picture={scenePicture} />
             </Group>
             {labels.map((label) => (
               <LabelView key={label.id} label={label} backdrop={palette.paper} scale={scale} x={tx} y={ty} />

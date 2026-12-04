@@ -12,6 +12,8 @@ export const TAG_BUDGET = 16;
 export const STICKER_SIZE = 38;
 /** The smallest edge of a sticker on screen, in points */
 export const STICKER_MIN_SIZE = 22;
+/** Space left between tags that were moved apart, in points */
+const TAG_GAP = 2;
 /** Touch radius of a hub's tag at full size, in points */
 export const HUB_TAG_RADIUS = 22;
 
@@ -87,7 +89,8 @@ export type TagPoint = Point & {
   priority: number;
 };
 
-export type TagPlacement = Box & { id: string };
+/** `shift` is how far down, in points on screen, the tag was moved off its hub so that it does not cover another tag */
+export type TagPlacement = Box & { id: string; shift: number };
 
 /** The size of a hub's tag at full size, estimated from its text: a platform tag is a larger filled pill */
 export function tagSize(text: string, byPlatform: boolean): { width: number; height: number } {
@@ -109,7 +112,7 @@ export function pickHubTags(hubs: TagPoint[], view: ViewTransform, size: Size, b
     .map((hub) => {
       const width = hub.width * scale;
       const height = hub.height * scale;
-      return { hub, box: { id: hub.id, left: hub.x * view.scale + view.x - width / 2, top: hub.y * view.scale + view.y - height / 2, width, height } };
+      return { hub, box: { id: hub.id, shift: 0, left: hub.x * view.scale + view.x - width / 2, top: hub.y * view.scale + view.y - height / 2, width, height } };
     })
     .filter(({ hub, box }) =>
       hub.required
@@ -123,6 +126,15 @@ export function pickHubTags(hubs: TagPoint[], view: ViewTransform, size: Size, b
     if (!hub.required) {
       if (optional >= budget || taken.some((t) => overlaps(box, t, 0))) continue;
       optional++;
+    } else {
+      // A required tag is never dropped: when it covers another tag it moves down below it
+      const home = box.top;
+      for (let tries = 0; tries < taken.length; tries++) {
+        const covered = taken.find((t) => overlaps(box, t, 0));
+        if (!covered) break;
+        box.top = covered.top + covered.height + TAG_GAP;
+      }
+      box.shift = box.top - home;
     }
     taken.push(box);
   }

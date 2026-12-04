@@ -18,6 +18,21 @@ export const dotDiameter = (spacing: number): number => clamp(spacing / 2, DOT_M
 /** The opacity of lines when `density` of them (per 10,000 square points of screen) are drawn: fainter as they get denser */
 export const lineOpacity = (density: number): number => clamp(1 / (1 + density / LINE_HALF_DENSITY), LINE_MIN_OPACITY, 1);
 
+/** The largest hub dot at full size, in points: the reference a crowd of hubs is shrunk against */
+const HUB_DOT_REFERENCE = 16;
+
+/**
+ * How much hub dots shrink on screen (1 = full size) when hubs sit `spacing` points from their nearest hub: a hub's dot
+ * takes at most half that gap, so a crowd of hubs does not fill the screen. Never below the smallest dot.
+ */
+export const hubDotScale = (spacing: number): number => clamp(spacing / 2 / HUB_DOT_REFERENCE, DOT_MIN / HUB_DOT_REFERENCE, 1);
+
+/** A hub dot's diameter at `scale` (see `hubDotScale`): the full diameter when 1, otherwise shrunk but not below the smallest dot */
+export const hubDotDiameter = (full: number, scale: number): number => (scale >= 1 ? full : Math.max(DOT_MIN, full * scale));
+
+/** The farthest ring of cells searched around a point; a point with nothing that near is a stray and has no gap */
+const MAX_RING = 24;
+
 /** The middle distance from an item to its nearest neighbour, in layout units (Infinity with fewer than two items) */
 export function itemSpacing(points: { x: number; y: number }[]): number {
   if (points.length < 2) return Infinity;
@@ -31,28 +46,44 @@ export function itemSpacing(points: { x: number; y: number }[]): number {
     minY = Math.min(minY, y);
     maxY = Math.max(maxY, y);
   }
-  // Cells about as wide as the typical gap if the points were spread evenly; a point's nearest neighbour is usually in the 3 x 3 cells around it
-  const cell = Math.max(Math.sqrt(((maxX - minX) * (maxY - minY)) / points.length), 1e-6);
-  const cells = new Map<string, number[]>();
-  const keyOf = (x: number, y: number) => `${Math.floor((x - minX) / cell)},${Math.floor((y - minY) / cell)}`;
-  points.forEach((p, i) => {
-    const key = keyOf(p.x, p.y);
-    const list = cells.get(key);
-    if (list) list.push(i);
-    else cells.set(key, [i]);
-  });
+  // Cells an eighth as wide as the typical gap if the points were spread evenly, so that gathered items do not crowd a cell; the nearest neighbour is searched ring by ring
+  const count = points.length;
+  const cell = Math.max(Math.sqrt(((maxX - minX) * (maxY - minY)) / count) / 8, 1e-6);
+  const cols = Math.floor((maxX - minX) / cell) + 1;
+  const rows = Math.floor((maxY - minY) / cell) + 1;
+  const head = new Int32Array(cols * rows).fill(-1);
+  const next = new Int32Array(count);
+  const col = new Int32Array(count);
+  const row = new Int32Array(count);
+  for (let i = 0; i < count; i++) {
+    col[i] = Math.floor((points[i]!.x - minX) / cell);
+    row[i] = Math.floor((points[i]!.y - minY) / cell);
+    const c = row[i]! * cols + col[i]!;
+    next[i] = head[c]!;
+    head[c] = i;
+  }
   const gaps: number[] = [];
-  points.forEach((p, i) => {
+  for (let i = 0; i < count; i++) {
+    const p = points[i]!;
     let best = Infinity;
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        for (const j of cells.get(keyOf(p.x + dx * cell, p.y + dy * cell)) ?? []) {
-          if (j !== i) best = Math.min(best, Math.hypot(p.x - points[j]!.x, p.y - points[j]!.y));
+    // Rings of cells around the point, nearest first, until nothing in a farther ring can be closer
+    for (let ring = 0; ring <= MAX_RING && best > ((ring - 1) * cell) ** 2; ring++) {
+      for (let r = row[i]! - ring; r <= row[i]! + ring; r++) {
+        if (r < 0 || r >= rows) continue;
+        const edge = r === row[i]! - ring || r === row[i]! + ring;
+        for (let c = col[i]! - ring; c <= col[i]! + ring; c += edge || ring === 0 ? 1 : 2 * ring) {
+          if (c < 0 || c >= cols) continue;
+          for (let j = head[r * cols + c]!; j >= 0; j = next[j]!) {
+            if (j === i) continue;
+            const dx = p.x - points[j]!.x;
+            const dy = p.y - points[j]!.y;
+            best = Math.min(best, dx * dx + dy * dy);
+          }
         }
       }
     }
-    if (best !== Infinity) gaps.push(best);
-  });
+    if (best !== Infinity) gaps.push(Math.sqrt(best));
+  }
   if (gaps.length === 0) return Infinity;
   return gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)]!;
 }

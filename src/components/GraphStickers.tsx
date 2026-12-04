@@ -26,11 +26,11 @@ export type LiveView = { scale: SharedValue<number>; x: SharedValue<number>; y: 
  * Puts its content centred on the layout point (x, y) and tilts it. It follows the live view on the UI thread, so it
  * moves with the dots during a gesture. Below 1:1 it shrinks with the zoom (`stickerScale`) and never grows.
  */
-function Placed({ x, y, tilt, view, children }: { x: number; y: number; tilt: number; view: LiveView; children: ReactNode }) {
+function Placed({ x, y, shift = 0, tilt, view, children }: { x: number; y: number; shift?: number; tilt: number; view: LiveView; children: ReactNode }) {
   const style = useAnimatedStyle(() => ({
     transform: [
       { translateX: x * view.scale.get() + view.x.get() },
-      { translateY: y * view.scale.get() + view.y.get() },
+      { translateY: y * view.scale.get() + view.y.get() + shift },
       { scale: stickerScale(view.scale.get()) },
       { rotate: `${tilt}deg` },
     ],
@@ -97,6 +97,8 @@ export type TagSpec = {
   /** A platform hub is a filled pill with the platform's name; any other hub is a white pill with a dot and its name */
   platform: Platform | null;
   name: string;
+  /** How far down it is moved off its hub, in points on screen */
+  shift: number;
   color: string;
   dimmed: boolean;
   picked: boolean;
@@ -106,7 +108,7 @@ export type TagSpec = {
 function Tag({ spec, view }: { spec: TagSpec; view: LiveView }) {
   const { platform, picked } = spec;
   return (
-    <Placed x={spec.x} y={spec.y} tilt={stickerTilt(spec.id)} view={view}>
+    <Placed x={spec.x} y={spec.y} shift={spec.shift} tilt={stickerTilt(spec.id)} view={view}>
       <View style={{ opacity: spec.dimmed ? DIMMED_OPACITY : 1 }}>
         <Shadowed
           layers={picked ? shadow.picked : shadow.label}
