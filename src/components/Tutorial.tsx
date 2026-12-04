@@ -5,7 +5,7 @@ import { Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from 'r
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getDb, searchItems, type Item } from '../db';
+import { getRealDb, searchItems, type Item } from '../db';
 import { lang, strings } from '../i18n';
 import { importInbox } from '../inbox/import';
 import { cardLook } from '../lib/card';
@@ -44,10 +44,10 @@ export function Tutorial({ onDone }: { onDone: () => void }) {
     try {
       const result = await Share.share({ url: pagesFor(lang).support });
       if (shouldImportAfterShare(result)) {
-        const report = await importInbox(await getDb());
+        const report = await importInbox(await getRealDb());
         if (report.failures.length > 0) setError(report.failures.map(strings.importFailed).join('\n'));
         // The newest item is the one just saved; the done screen shows it.
-        if (report.imported >= 1) setSaved((await searchItems(await getDb(), ''))[0] ?? null);
+        if (report.imported >= 1) setSaved((await searchItems(await getRealDb(), ''))[0] ?? null);
         go({ type: 'imported', count: report.imported });
       }
     } catch (e) {

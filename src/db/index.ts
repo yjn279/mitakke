@@ -38,27 +38,51 @@ export async function prepareDb(db: Pick<SQLite.SQLiteDatabase, 'execAsync' | 'g
   if (!columns.some((column) => column.name === 'site')) await db.execAsync(ADD_SITE_COLUMN);
 }
 
-let opened: Promise<SQLite.SQLiteDatabase> | null = null;
+const opened = new Map<string, Promise<SQLite.SQLiteDatabase>>();
+let testDataActive = false;
 
 /**
- * The DB file to open: the real one, or the internal (lab) build's own file. The condition is written inline so that
- * the lab file name is not in the app that goes to the store (see `src/labGate.ts`).
+ * The DB file to open: the real one, or, in the internal (lab) build while test data is active, the lab build's own
+ * file. The condition is written inline so that the lab file name is not in the app that goes to the store (see
+ * `src/labGate.ts`).
  */
-export function databaseName(): string {
+export function databaseName(testData = false): string {
   // A static import would put the lab file name into the store build.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  if (process.env.EXPO_PUBLIC_GRAPH_LAB === '1') return (require('../lab/name') as typeof import('../lab/name')).LAB_DB_NAME;
+  if (testData && process.env.EXPO_PUBLIC_GRAPH_LAB === '1') return (require('../lab/name') as typeof import('../lab/name')).LAB_DB_NAME;
   return 'mitakke.db';
 }
 
-/** The DB lives in the app's own area (default location), never in the App Group container. */
+/** Switches `getDb` between the real data and the test data. Only the internal build's panel calls this. */
+export function setTestDataActive(active: boolean): void {
+  testDataActive = active;
+}
+
+export function isTestDataActive(): boolean {
+  return testDataActive;
+}
+
+function open(name: string): Promise<SQLite.SQLiteDatabase> {
+  let db = opened.get(name);
+  if (!db) {
+    db = (async () => {
+      const opening = await SQLite.openDatabaseAsync(name);
+      await prepareDb(opening);
+      return opening;
+    })();
+    opened.set(name, db);
+  }
+  return db;
+}
+
+/** The DB the screens show. The DB lives in the app's own area (default location), never in the App Group container. */
 export function getDb(): Promise<SQLite.SQLiteDatabase> {
-  opened ??= (async () => {
-    const db = await SQLite.openDatabaseAsync(databaseName());
-    await prepareDb(db);
-    return db;
-  })();
-  return opened;
+  return open(databaseName(testDataActive));
+}
+
+/** The real DB, whatever data is shown. The share extension's inbox is always imported into this one. */
+export function getRealDb(): Promise<SQLite.SQLiteDatabase> {
+  return open(databaseName());
 }
 
 /** Registration shared by import and manual add. The same normalized URL updates instead of creating. */

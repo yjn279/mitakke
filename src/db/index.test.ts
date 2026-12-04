@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 
-import { databaseName, deleteItem, prepareDb } from './index';
+import { deleteItem, prepareDb } from './index';
 import { buildSearch, metaParams, SELECT_ITEMS, UPDATE_META, UPSERT_ITEM, upsertParams } from './sql';
 import { resolveMeta } from '../meta/resolve';
 import { deleteThumbnail } from '../meta/thumbnails';
@@ -157,22 +157,56 @@ describe('saving the fetch result', () => {
   });
 });
 
-describe('databaseName', () => {
+describe('which DB is opened', () => {
   const original = process.env.EXPO_PUBLIC_GRAPH_LAB;
+  const open = jest.fn(async (name: string) => ({ name, execAsync: async () => {}, getAllAsync: async () => [{ name: 'site' }] }));
+  let db: typeof import('./index');
+
+  beforeEach(() => {
+    jest.resetModules();
+    open.mockClear();
+    jest.doMock('expo-sqlite', () => ({ openDatabaseAsync: open }));
+    jest.doMock('../meta/thumbnails', () => ({ deleteThumbnail: jest.fn() }));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    db = require('./index');
+  });
   afterEach(() => {
     if (original === undefined) delete process.env.EXPO_PUBLIC_GRAPH_LAB;
     else process.env.EXPO_PUBLIC_GRAPH_LAB = original;
   });
+  const nameOf = async (open: Promise<unknown>) => ((await open) as { name: string }).name;
 
-  it('is the real DB unless the lab flag is 1', () => {
+  it('is the real DB in the store build, even if test data is asked for', async () => {
     delete process.env.EXPO_PUBLIC_GRAPH_LAB;
-    expect(databaseName()).toBe('mitakke.db');
+    expect(db.databaseName()).toBe('mitakke.db');
+    expect(db.databaseName(true)).toBe('mitakke.db');
     process.env.EXPO_PUBLIC_GRAPH_LAB = '0';
-    expect(databaseName()).toBe('mitakke.db');
+    expect(db.databaseName(true)).toBe('mitakke.db');
+    db.setTestDataActive(true);
+    expect(await nameOf(db.getDb())).toBe('mitakke.db');
   });
 
-  it('is the lab DB when the lab flag is 1', () => {
+  it('starts on the real DB in the lab build', async () => {
     process.env.EXPO_PUBLIC_GRAPH_LAB = '1';
-    expect(databaseName()).toBe('mitakke-lab.db');
+    expect(db.isTestDataActive()).toBe(false);
+    expect(db.databaseName()).toBe('mitakke.db');
+    expect(await nameOf(db.getDb())).toBe('mitakke.db');
+  });
+
+  it('switches to the lab DB for test data and back to the real DB', async () => {
+    process.env.EXPO_PUBLIC_GRAPH_LAB = '1';
+    db.setTestDataActive(true);
+    expect(db.databaseName(true)).toBe('mitakke-lab.db');
+    expect(await nameOf(db.getDb())).toBe('mitakke-lab.db');
+    db.setTestDataActive(false);
+    expect(await nameOf(db.getDb())).toBe('mitakke.db');
+    expect(open.mock.calls.map(([name]) => name)).toEqual(['mitakke-lab.db', 'mitakke.db']);
+  });
+
+  it('always gives the real DB for the inbox, whichever data is shown', async () => {
+    process.env.EXPO_PUBLIC_GRAPH_LAB = '1';
+    db.setTestDataActive(true);
+    expect(await nameOf(db.getRealDb())).toBe('mitakke.db');
+    expect(await nameOf(db.getDb())).toBe('mitakke-lab.db');
   });
 });
