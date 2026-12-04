@@ -6,7 +6,7 @@ import { HUB_TABLE, hubDiameter, labelPriority, specOf } from './hubs';
 import { placeLabels, type Box, type LabelCandidate } from './labels';
 import type { Positions } from './layout';
 import type { ViewTransform } from './pick';
-import { pickHubTags, pickStickers, stickerBox, tagSize, type TagPlacement } from './stickers';
+import { pickHubTags, pickStickers, tagSize, type TagPlacement } from './stickers';
 
 /** Labels together cover at most this share of the screen */
 export const LABEL_AREA_SHARE = 0.25;
@@ -28,6 +28,8 @@ export type Detail = {
   lineOpacity: number;
   /** How much hub dots shrink on screen, 1 being full size (see `hubDotScale`) */
   hubScale: number;
+  /** Why a hub has no label (only when `explain` is set): hubs drawn as tags are not listed */
+  unlabelled: Map<string, string>;
 };
 
 export type DetailInput = {
@@ -48,11 +50,13 @@ export type DetailInput = {
   };
   /** Hubs for which a label must not be chosen */
   skipLabel?: (id: string) => boolean;
+  /** Fill `unlabelled` (for the lab's report; costs a string per hub) */
+  explain?: boolean;
 };
 
 /**
- * Tags first (they are the largest), then stickers where no tag is, then labels where neither is. Each looks at the
- * view's screen space only, so a view of 10 items and a view of 10,000 follow the same rule.
+ * Tags first (they are the largest), then labels where no tag is (the heaviest hub first, whatever its kind), then
+ * stickers where neither is. Each looks at the view's screen space only, so a view of 10 items and a view of 10,000 follow the same rule.
  */
 export function levelOfDetail({
   graph,
@@ -64,6 +68,7 @@ export function levelOfDetail({
   nameOf,
   measure,
   skipLabel,
+  explain = false,
 }: DetailInput): Detail {
   const hubScale = hubDotScale(hubSpacing * view.scale);
   const hubs = graph.nodes.filter((node) => node.kind === 'hub');
@@ -84,17 +89,23 @@ export function levelOfDetail({
     size,
   );
   const tagged = new Set(tags.map((tag) => tag.id));
-  const stickers = pickStickers(items, view, size, undefined, tags);
-  const obstacles: Box[] = [...tags, ...stickers.map((id) => stickerBox({ id, ...positions.get(id)! }, view))];
 
+  const unlabelled = new Map<string, string>();
   const candidates: LabelCandidate[] = [];
   const anchors = new Map<string, { x: number; y: number }>();
   for (const hub of hubs) {
-    if (tagged.has(hub.id) || skipLabel?.(hub.id)) continue;
+    if (tagged.has(hub.id)) continue;
+    if (skipLabel?.(hub.id)) {
+      unlabelled.set(hub.id, 'skipped by the caller');
+      continue;
+    }
     const at = positions.get(hub.id)!;
     const x = at.x * view.scale + view.x;
     const y = at.y * view.scale + view.y;
-    if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
+    if (x < 0 || x > size.width || y < 0 || y > size.height) {
+      if (explain) unlabelled.set(hub.id, 'offscreen');
+      continue;
+    }
     const spec = specOf(HUB_TABLE, hub.hubKind);
     const { width, height } = measure(hub);
     const reach = hubDotDiameter(hubDiameter(spec, hub.degree), hubScale) / 2 + LABEL_GAP;
@@ -126,7 +137,9 @@ export function levelOfDetail({
     });
     anchors.set(hub.id, { x, y });
   }
-  const shown = placeLabels(candidates, size.width, obstacles, size.width * size.height * LABEL_AREA_SHARE);
+  const skipped = explain ? unlabelled : undefined;
+  const shown = placeLabels(candidates, size.width, tags, size.width * size.height * LABEL_AREA_SHARE, skipped);
+  const stickers = pickStickers(items, view, size, undefined, [...tags, ...shown.values()]);
 
   return {
     stickers,
@@ -140,5 +153,6 @@ export function levelOfDetail({
     dotDiameter: dotDiameter(spacing * view.scale),
     lineOpacity: lineOpacity(lineDensity(graph, positions, view, size)),
     hubScale,
+    unlabelled,
   };
 }

@@ -271,7 +271,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
   // What is drawn as a sticker, a tag, a label, and how big the dots are, is decided from the screen space of the view
   // where the last gesture ended, once the layout is done. Everything else is a dot.
   const detail = useMemo<Detail>(() => {
-    if (!isSettled) return { stickers: [], tags: [], labels: [], dotDiameter: DOT_MAX, lineOpacity: 1, hubScale: 1 };
+    if (!isSettled) return { stickers: [], tags: [], labels: [], dotDiameter: DOT_MAX, lineOpacity: 1, hubScale: 1, unlabelled: new Map() };
     return levelOfDetail({
       graph: laid.graph,
       positions,
@@ -280,12 +280,22 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       view: settledView,
       size,
       nameOf: nameOfHub,
+      explain: lab !== null,
       measure: (hub) => {
         const paragraph = paragraphs.get(hub.id)!;
         return { width: paragraph.getLongestLine() + 2 * CHIP_PAD_X, height: paragraph.getHeight() + 2 * CHIP_PAD_Y };
       },
     });
   }, [isSettled, laid.graph, positions, spacing, hubSpacing, settledView, size, paragraphs]);
+  // Lab build: what every hub got at the settled view, written next to the metrics
+  useEffect(() => {
+    if (!lab || !isSettled) return;
+    try {
+      lab.writeLabels(lab.hubReport(laid.graph, positions, settledView, detail, nameOfHub));
+    } catch (e) {
+      lab.metrics.failed(e);
+    }
+  }, [isSettled, laid.graph, positions, settledView, detail]);
   const stickerIds = detail.stickers;
   const tagIds = useMemo(() => detail.tags.map((tag) => tag.id), [detail.tags]);
   const stickerSet = useMemo(() => new Set(stickerIds), [stickerIds]);

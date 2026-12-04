@@ -112,6 +112,13 @@ describe('buildGraph', () => {
     expect(graph.nodes.find((n) => n.id === 'domain:blog.example.com')).toMatchObject({ label: 'Example' });
   });
 
+  it('two domain hubs of one site name are told apart by their subdomain', () => {
+    const wiki = (id: string, host: string) => ({ ...itemFromUrl(id, `https://${host}/wiki/${id}`), site: 'Wikipedia' });
+    const graph = buildGraph([wiki('a', 'ja.wikipedia.org'), wiki('b', 'ja.wikipedia.org'), wiki('c', 'en.wikipedia.org'), wiki('d', 'en.wikipedia.org')]);
+    const names = hubs(graph).filter((n) => n.kind === 'hub' && n.hubKind === 'domain').map((n) => n.kind === 'hub' && n.label);
+    expect(names).toEqual(['Wikipedia (en)', 'Wikipedia (ja)']);
+  });
+
   it('there is no domain hub for YouTube or other platforms', () => {
     const graph = buildGraph(seedItems(300));
     expect(hubIds(graph).filter((id) => id.startsWith('domain:'))).toHaveLength(16);

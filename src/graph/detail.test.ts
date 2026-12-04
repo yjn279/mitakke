@@ -2,7 +2,7 @@ import { buildGraph, type Graph } from './build';
 import { levelOfDetail, LABEL_AREA_SHARE } from './detail';
 import { DOT_MAX, DOT_MIN, dotDiameter, itemSpacing, LINE_MIN_OPACITY, lineOpacity } from './dots';
 import { clampScale, fitToScreen, stretchToScreen, type Size } from './fit';
-import { labItems } from './fixtures';
+import { itemFromUrl, labItems } from './fixtures';
 import { HUB_TABLE, specOf } from './hubs';
 import { overlaps, type Box } from './labels';
 import { layoutGraph, type Positions } from './layout';
@@ -195,5 +195,23 @@ describe('dots and lines', () => {
     const points = Array.from({ length: 100 }, (_, i) => ({ x: (i % 10) * 7, y: Math.floor(i / 10) * 7 }));
     expect(itemSpacing(points)).toBeCloseTo(7);
     expect(itemSpacing([{ x: 1, y: 1 }])).toBe(Infinity);
+  });
+});
+
+describe('the heaviest hubs are named first, whatever their kind', () => {
+  it('a hub in the middle of a crowd of stickers still gets its label', () => {
+    // 60 items of one site pile on the hub; each of two lighter hubs has 2 items
+    const items = [
+      ...Array.from({ length: 60 }, (_, i) => ({ ...itemFromUrl(`w${i}`, `https://ja.wikipedia.org/wiki/${i}`), site: 'Wikipedia' })),
+      ...Array.from({ length: 2 }, (_, i) => itemFromUrl(`o${i}`, `https://other.example.com/${i}`)),
+    ];
+    const graph = buildGraph(items);
+    const positions = stretchToScreen(layoutGraph(graph), SCREEN, MARGIN);
+    const fit = fitToScreen(positions, SCREEN, MARGIN);
+    const spacing = itemSpacing(graph.nodes.filter((n) => n.kind === 'item').map((n) => positions.get(n.id)!));
+    const detail = levelOfDetail({ graph, positions, spacing, view: fit, size: SCREEN, nameOf, measure, explain: true });
+    const wikipedia = graph.nodes.find((n) => n.kind === 'hub' && n.hubKind === 'domain' && n.label === 'Wikipedia')!;
+    expect([...detail.tags.map((t) => t.id), ...detail.labels.map((l) => l.id)]).toContain(wikipedia.id);
+    expect(detail.unlabelled.has(wikipedia.id)).toBe(false);
   });
 });

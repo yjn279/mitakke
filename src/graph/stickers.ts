@@ -69,14 +69,33 @@ export function pickStickers(items: Point[], view: ViewTransform, size: Size, bu
     })
     .map((p) => ({ p, order: hashOf(p.id) }))
     .sort((a, b) => a.order - b.order || compare(a.p.id, b.p.id));
-  const taken: { id: string; box: Box }[] = [];
+  // Boxes are kept in a grid of cells so that a candidate meets only the boxes near it, not every tag and label
+  const CELL = 64;
+  const cells = new Map<number, Box[]>();
+  const each = (box: Box, visit: (key: number) => boolean): boolean => {
+    const x1 = Math.floor((box.left + box.width) / CELL);
+    const y1 = Math.floor((box.top + box.height) / CELL);
+    for (let cx = Math.floor(box.left / CELL); cx <= x1; cx++) for (let cy = Math.floor(box.top / CELL); cy <= y1; cy++) if (visit(cx * 100003 + cy)) return true;
+    return false;
+  };
+  const add = (box: Box) =>
+    each(box, (key) => {
+      const list = cells.get(key);
+      if (list) list.push(box);
+      else cells.set(key, [box]);
+      return false;
+    });
+  const blocked = (box: Box) => each(box, (key) => cells.get(key)?.some((other) => overlaps(box, other, 0)) ?? false);
+  for (const box of avoid) add(box);
+  const taken: string[] = [];
   for (const { p } of candidates) {
     if (taken.length >= budget) break;
     const box = stickerBox(p, view);
-    if (taken.some((t) => overlaps(box, t.box, 0)) || avoid.some((a) => overlaps(box, a, 0))) continue;
-    taken.push({ id: p.id, box });
+    if (blocked(box)) continue;
+    add(box);
+    taken.push(p.id);
   }
-  return taken.map((t) => t.id).sort(compare);
+  return taken.sort(compare);
 }
 
 export type TagPoint = Point & {

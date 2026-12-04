@@ -2,6 +2,8 @@
 
 /** A box on screen, in points */
 export type Box = { left: number; top: number; width: number; height: number };
+/** A box that may say what it is (a tag, say), so that a label that cannot be placed can name what is in its way */
+export type NamedBox = Box & { id?: string };
 
 export type LabelCandidate = Box & {
   id: string;
@@ -28,24 +30,29 @@ export const overlaps = (a: Box, b: Box, gap: number = GAP) =>
 export function placeLabels(
   candidates: LabelCandidate[],
   viewportWidth: number | null,
-  obstacles: Box[] = [],
+  obstacles: NamedBox[] = [],
   maxArea: number = Infinity,
+  /** Receives, for each optional label left out, why (only when given) */
+  skipped?: Map<string, string>,
 ): Map<string, Box> {
   const ordered = [...candidates].sort(
     (a, b) => Number(b.required) - Number(a.required) || b.priority - a.priority || (a.id < b.id ? -1 : 1),
   );
   const shown = new Map<string, Box>();
-  const taken: Box[] = [];
+  const taken: NamedBox[] = [];
   let area = 0;
   for (const candidate of ordered) {
     const size = candidate.width * candidate.height;
     if (candidate.required) {
       shown.set(candidate.id, candidate);
-      taken.push(candidate);
+      taken.push({ ...candidate, id: candidate.id });
       area += size;
       continue;
     }
-    if (area + size > maxArea) continue;
+    if (area + size > maxArea) {
+      skipped?.set(candidate.id, 'budget: the labels already cover the most area allowed');
+      continue;
+    }
     const places = [candidate, ...(candidate.alternatives?.() ?? [])];
     // Only what lies near any of the places can block one: look at that much of the screen, not all of it
     const near = {
@@ -70,8 +77,14 @@ export function placeLabels(
     );
     if (place) {
       shown.set(candidate.id, place);
-      taken.push(place);
+      taken.push({ ...place, id: candidate.id });
       area += size;
+    } else if (skipped) {
+      const blocker = (box: Box) =>
+        viewportWidth !== null && (box.left < 0 || box.left + box.width > viewportWidth)
+          ? 'outside the screen width'
+          : `collision with ${[...takenNear, ...obstaclesNear].find((other) => overlaps(box, other, takenNear.includes(other) ? GAP : 0))?.id ?? 'a sticker'}`;
+      skipped.set(candidate.id, `${blocker(places[0]!)} (all ${places.length} places blocked)`);
     }
   }
   return shown;
