@@ -30,9 +30,10 @@ export function tidy(text: string): string {
 const META_TAG = /<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi;
 const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
-/** `<meta>` property / name to content. The first of the same key wins. Empty values are left out. */
-function metaTags(html: string): Map<string, string> {
-  const found = new Map<string, string>();
+/** `<meta>` property / name to content. `first` keeps the first of the same key; `all` keeps every value. Empty values are left out. */
+export function metaTags(html: string): { first: Map<string, string>; all: Map<string, string[]> } {
+  const first = new Map<string, string>();
+  const all = new Map<string, string[]>();
   for (const tag of html.matchAll(META_TAG)) {
     const attributes = new Map<string, string>();
     for (const attribute of tag[1].matchAll(ATTRIBUTE)) {
@@ -41,9 +42,11 @@ function metaTags(html: string): Map<string, string> {
     }
     const key = (attributes.get('property') ?? attributes.get('name'))?.toLowerCase();
     const content = tidy(decodeEntities(attributes.get('content') ?? ''));
-    if (key && content && !found.has(key)) found.set(key, content);
+    if (!key || !content) continue;
+    if (!first.has(key)) first.set(key, content);
+    all.set(key, [...(all.get(key) ?? []), content]);
   }
-  return found;
+  return { first, all };
 }
 
 /** Resolves href against pageUrl into an absolute http(s) URL, or null if unreadable. */
@@ -75,7 +78,7 @@ function firstOf(tags: Map<string, string>, keys: string[]): string | null {
 }
 
 export function parseMeta(html: string, pageUrl: string): PageMeta {
-  const tags = metaTags(html);
+  const tags = metaTags(html).first;
   const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
   const image = firstOf(tags, ['og:image', 'twitter:image', 'twitter:image:src']);
   return {

@@ -4,6 +4,7 @@ import { siteName } from '../lib/site';
 import { parseUrl, platformOf } from '../lib/url';
 import { ContentError, TransientError } from './errors';
 import { parseMeta } from './html';
+import { EMPTY_MATERIAL, hashtagsIn, pageMaterial, type Material } from './material';
 import type { BodyKind } from './body';
 import {
   authorFromUrl,
@@ -11,6 +12,8 @@ import {
   instagramAuthor,
   parseXOembed,
   parseYouTubeOembed,
+  tiktokCaption,
+  YOUTUBE_GENERIC_DESCRIPTION,
   type Found,
 } from './sources';
 
@@ -36,6 +39,8 @@ export type MetaResult = {
   title: string | null;
   author: string | null;
   description: string | null;
+  /** First paragraph, page tags and hashtags for tagging. Empty when the source has none. */
+  material: Material;
   /** File name of the saved thumbnail */
   thumbnail: string | null;
   /**
@@ -66,12 +71,21 @@ async function getOk(io: MetaIo, url: string, kind: BodyKind): Promise<FetchedPa
 async function lookup(
   url: string,
   io: MetaIo,
-): Promise<{ found: Found; warning: string | null; ogSiteName?: string | null }> {
+): Promise<{ found: Found; warning: string | null; ogSiteName?: string | null; material?: Partial<Material> }> {
   const host = parseUrl(url)?.host ?? '';
   switch (platformOf(host)) {
     case 'youtube': {
       const page = await getOk(io, `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`, 'json');
-      return { found: parseYouTubeOembed(JSON.parse(page.text)), warning: null };
+      const found = parseYouTubeOembed(JSON.parse(page.text));
+      // The watch page gives the description and the video tags. Like X, its failure keeps the item ok and its reason is kept.
+      try {
+        const watch = await getOk(io, fetchUrl(url), 'html');
+        const meta = parseMeta(watch.text, watch.url);
+        const description = meta.description === YOUTUBE_GENERIC_DESCRIPTION ? null : meta.description;
+        return { found: { ...found, description }, warning: null, material: { pageTags: pageMaterial(watch.text).pageTags } };
+      } catch (e) {
+        return { found, warning: `YouTube page fetch failed: ${message(e)}` };
+      }
     }
     case 'x': {
       const page = await getOk(io, `https://publish.x.com/oembed?url=${encodeURIComponent(url)}`, 'json');
@@ -86,8 +100,16 @@ async function lookup(
     }
     case 'tiktok': {
       // The author comes from the URL; a short URL needs its redirect target. There is no title: the shared text stands in.
-      const author = authorFromUrl(url) ?? authorFromUrl((await getOk(io, fetchUrl(url), 'html')).url);
-      return { found: { title: null, author, description: null, imageUrl: null }, warning: null };
+      // The caption comes from the video page. Its failure is kept as a reason and does not fail an item whose author is known.
+      const urlAuthor = authorFromUrl(url);
+      try {
+        const page = await getOk(io, fetchUrl(url), 'html');
+        const found = { title: null, author: urlAuthor ?? authorFromUrl(page.url), description: tiktokCaption(page.text), imageUrl: null };
+        return { found, warning: null };
+      } catch (e) {
+        if (!urlAuthor) throw e;
+        return { found: { title: null, author: urlAuthor, description: null, imageUrl: null }, warning: `TikTok page fetch failed: ${message(e)}` };
+      }
     }
     case 'instagram': {
       const page = await getOk(io, fetchUrl(url), 'html');
@@ -97,7 +119,7 @@ async function lookup(
     case 'web': {
       const page = await getOk(io, fetchUrl(url), 'html');
       const meta = parseMeta(page.text, page.url);
-      return { found: { ...meta, author: null }, warning: null, ogSiteName: meta.siteName };
+      return { found: { ...meta, author: null }, warning: null, ogSiteName: meta.siteName, material: pageMaterial(page.text) };
     }
   }
 }
@@ -108,6 +130,7 @@ export function failedMeta(url: string, error: unknown): MetaResult {
     title: null,
     author: authorFromUrl(url),
     description: null,
+    material: EMPTY_MATERIAL,
     thumbnail: null,
     site: siteName(url, null),
     status: 'failed',
@@ -123,11 +146,16 @@ export function failedMeta(url: string, error: unknown): MetaResult {
 export async function resolveMeta(url: string, io: MetaIo, signal?: AbortSignal): Promise<MetaResult> {
   const result: MetaResult = { ...failedMeta(url, ''), status: 'ok', error: null };
   try {
-    const { found, warning, ogSiteName } = await lookup(url, io);
+    const { found, warning, ogSiteName, material } = await lookup(url, io);
     result.site = siteName(url, ogSiteName ?? null);
     result.title = found.title;
     result.author = found.author ?? result.author;
     result.description = found.description;
+    result.material = {
+      firstParagraph: material?.firstParagraph ?? '',
+      pageTags: material?.pageTags ?? [],
+      hashtags: hashtagsIn(found.title, found.description),
+    };
     result.error = warning;
     if (!found.title && platformOf(parseUrl(url)?.host ?? '') !== 'tiktok') {
       throw new ContentError(`no title found: ${url}`);

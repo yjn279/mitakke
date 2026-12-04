@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { metaParams, SELECT_PENDING, SELECT_RETRYABLE, UPDATE_META } from '../db/sql';
+import { metaParams, materialParams, UPDATE_MATERIALS, SELECT_PENDING, SELECT_RETRYABLE, UPDATE_META } from '../db/sql';
 import { createLimiter, withTimeout } from './async';
 import { readBody, type BodyKind } from './body';
 import { fetchUrl, thumbnailFileName } from './sources';
@@ -29,14 +29,19 @@ export function ioFor(id: string, signal: AbortSignal): MetaIo {
 async function process(db: SQLiteDatabase, item: { id: string; url: string }): Promise<void> {
   const result = await withTimeout(FETCH_TIMEOUT_MS, (signal) => resolveMeta(item.url, ioFor(item.id, signal), signal));
   if (result.error) console.warn(`metadata fetch ${result.status}: ${item.url}: ${result.error}`);
+  let changes: number;
   try {
-    const { changes } = await db.runAsync(UPDATE_META, ...metaParams(item.id, result));
-    // The item was deleted while fetching: remove the thumbnail that was just saved.
-    if (changes === 0 && result.thumbnail) deleteThumbnail(result.thumbnail);
+    ({ changes } = await db.runAsync(UPDATE_META, ...metaParams(item.id, result)));
   } catch (e) {
     if (result.thumbnail) deleteThumbnail(result.thumbnail);
     throw e;
   }
+  // The item was deleted while fetching: remove the thumbnail that was just saved.
+  if (changes === 0) {
+    if (result.thumbnail) deleteThumbnail(result.thumbnail);
+    return;
+  }
+  if (result.status === 'ok') await db.runAsync(UPDATE_MATERIALS, ...materialParams(item.id, result.material));
 }
 
 /**
