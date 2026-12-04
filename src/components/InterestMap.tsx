@@ -1,5 +1,5 @@
 import { Canvas, Circle, Line as SkLine, Paragraph, Skia, TextAlign, type SkParagraph } from '@shopify/react-native-skia';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useTapGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -33,6 +33,8 @@ type Props = {
   onBackground?: () => void;
   /** While tagging goes on, the one-line legend row shows this instead of the legend. */
   progress?: string | null;
+  /** Drawn over the bottom of the map area, above the legend row; it does not change the map */
+  children?: ReactNode;
 };
 
 type Drawn = { topic: string; count: number; x: number; y: number; r: number; paragraph: SkParagraph; labelLeft: number; labelTop: number; labelWidth: number };
@@ -51,7 +53,7 @@ function paragraphOf(text: string, width: number): SkParagraph {
  * The interest map: one plain circle per topic, sized by the number of cards, with the topic's name under it and a one-line
  * legend below. Tapping a circle only reports it; the map never moves or zooms.
  */
-export function InterestMap({ items, asOf, selected, onOpen, onOpenLine, onBackground, progress }: Props) {
+export function InterestMap({ items, asOf, selected, onOpen, onOpenLine, onBackground, progress, children }: Props) {
   const [size, setSize] = useState<Size | null>(null);
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -64,6 +66,7 @@ export function InterestMap({ items, asOf, selected, onOpen, onOpenLine, onBackg
     <View style={styles.container}>
       <View style={styles.map} onLayout={onLayout}>
         {size && <MapCanvas items={items} asOf={asOf} selected={selected} onOpen={onOpen} onOpenLine={onOpenLine} onBackground={onBackground} size={size} lines={lines} />}
+        {children}
       </View>
       <Text style={styles.legend} numberOfLines={1}>
         {progress ?? (lines.length > 0 ? strings.interestLegendWithLines : strings.interestLegend)}
@@ -72,7 +75,7 @@ export function InterestMap({ items, asOf, selected, onOpen, onOpenLine, onBackg
   );
 }
 
-function MapCanvas({ items, asOf, selected, onOpen, onOpenLine, onBackground, size, lines }: Props & { size: Size; lines: Line[] }) {
+function MapCanvas({ items, asOf, selected, onOpen, onOpenLine, onBackground, size, lines }: Omit<Props, 'children'> & { size: Size; lines: Line[] }) {
   // Where the circles sit comes from all the items; the slider's date never enters here.
   const placement = useMemo(
     () => placeCircles(circlesAsOf(items, Infinity).map(({ topic, count }) => ({ topic, count })), size),

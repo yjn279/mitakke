@@ -68,26 +68,24 @@ export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress 
 
   return (
     <View style={styles.container}>
-      <View style={styles.container}>
-        <InterestMap
-          items={tagged}
-          asOf={asOf}
-          selected={sheet?.kind === 'topic' ? sheet.topic : null}
-          onOpen={(topic) => setSheet({ kind: 'topic', topic })}
-          onOpenLine={(line) => setSheet({ kind: 'line', key: lineKey(line) })}
-          onBackground={() => setSheet(null)}
-          progress={progressText}
-        />
-        {slide && (
-          <View style={{ paddingBottom: bottomInset }}>
-            <TimeSlider range={range} day={day} onDay={(next) => setChosen(next >= range.days ? null : dateOfDay(range, next))} now={now} />
-          </View>
+      <InterestMap
+        items={tagged}
+        asOf={asOf}
+        selected={sheet?.kind === 'topic' ? sheet.topic : null}
+        onOpen={(topic) => setSheet({ kind: 'topic', topic })}
+        onOpenLine={(line) => setSheet({ kind: 'line', key: lineKey(line) })}
+        onBackground={() => setSheet(null)}
+        progress={progressText}>
+        {target && (
+          <InterestSheet topic={target.id} title={target.title} circle={target.circle} byId={byId} onOpen={onOpen} onClose={() => setSheet(null)} />
         )}
-        {!slide && <View style={{ height: bottomInset }} />}
-      </View>
-      {target && (
-        <InterestSheet topic={target.id} title={target.title} circle={target.circle} byId={byId} onOpen={onOpen} onClose={() => setSheet(null)} />
+      </InterestMap>
+      {slide && (
+        <View style={{ paddingBottom: bottomInset }}>
+          <TimeSlider range={range} day={day} onDay={(next) => setChosen(next >= range.days ? null : dateOfDay(range, next))} now={now} />
+        </View>
       )}
+      {!slide && <View style={{ height: bottomInset }} />}
     </View>
   );
 }
