@@ -1,4 +1,4 @@
-import { Canvas, Circle, Line as SkLine, Paragraph, Skia, TextAlign, type SkParagraph } from '@shopify/react-native-skia';
+import { Canvas, Circle, Line as SkLine, Paragraph, PaintStyle, Skia, StrokeJoin, TextAlign, type SkParagraph } from '@shopify/react-native-skia';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useTapGesture } from 'react-native-gesture-handler';
@@ -16,6 +16,8 @@ import { fontSize, palette, spacing } from '../theme';
 /** A touch target is at least this wide, in points */
 const MIN_TOUCH_RADIUS = 22;
 const SELECTED_WIDTH = 3;
+/** Width of the paper-coloured halo around a label, so that a line passing behind it stays clear of the letters */
+const HALO_WIDTH = 4;
 const IDENTITY: ViewTransform = { scale: 1, x: 0, y: 0 };
 
 type Props = {
@@ -37,14 +39,34 @@ type Props = {
   children?: ReactNode;
 };
 
-type Drawn = { topic: string; count: number; x: number; y: number; r: number; paragraph: SkParagraph; labelLeft: number; labelTop: number; labelWidth: number };
+type Drawn = {
+  topic: string;
+  count: number;
+  x: number;
+  y: number;
+  r: number;
+  paragraph: SkParagraph;
+  halo: SkParagraph;
+  labelLeft: number;
+  labelTop: number;
+  labelWidth: number;
+};
 
-function paragraphOf(text: string, width: number): SkParagraph {
-  const paragraph = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center, maxLines: 1, ellipsis: '…' })
-    .pushStyle({ color: Skia.Color(palette.text), fontSize: LABEL_FONT_SIZE, fontFamilies: ['Helvetica Neue'], fontStyle: { weight: 600 } })
-    .addText(text)
-    .pop()
-    .build();
+const LABEL_STYLE = { fontSize: LABEL_FONT_SIZE, fontFamilies: ['Helvetica Neue'], fontStyle: { weight: 600 as const } };
+
+function paragraphOf(text: string, width: number, halo: boolean): SkParagraph {
+  const builder = Skia.ParagraphBuilder.Make({ textAlign: TextAlign.Center, maxLines: 1, ellipsis: '…' });
+  if (halo) {
+    const paint = Skia.Paint();
+    paint.setColor(Skia.Color(palette.paper));
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setStrokeWidth(HALO_WIDTH);
+    paint.setStrokeJoin(StrokeJoin.Round);
+    builder.pushStyle(LABEL_STYLE, paint);
+  } else {
+    builder.pushStyle({ ...LABEL_STYLE, color: Skia.Color(palette.text) });
+  }
+  const paragraph = builder.addText(text).pop().build();
   paragraph.layout(width);
   return paragraph;
 }
@@ -89,7 +111,7 @@ function MapCanvas({ items, asOf, selected, onOpen, onOpenLine, onBackground, si
         const at = placement.positions.get(topic)!;
         const r = radiusOf(count, placement.unit);
         const box = labelBox(topic, at, r);
-        return { topic, count, x: at.x, y: at.y, r, paragraph: paragraphOf(topic, box.width), labelLeft: box.left, labelTop: box.top, labelWidth: box.width };
+        return { topic, count, x: at.x, y: at.y, r, paragraph: paragraphOf(topic, box.width, false), halo: paragraphOf(topic, box.width, true), labelLeft: box.left, labelTop: box.top, labelWidth: box.width };
       }),
     [circles, placement],
   );
@@ -137,6 +159,9 @@ function MapCanvas({ items, asOf, selected, onOpen, onOpenLine, onBackground, si
         <Canvas style={styles.canvas}>
           {segments.map(({ line, segment: s }) => (
             <SkLine key={s.key} p1={{ x: s.ax, y: s.ay }} p2={{ x: s.bx, y: s.by }} color={palette.text} strokeWidth={LINE_WIDTH} opacity={opacityOfWeight(line.weight)} />
+          ))}
+          {drawn.map((c) => (
+            <Paragraph key={`halo:${c.topic}`} paragraph={c.halo} x={c.labelLeft} y={c.labelTop} width={c.labelWidth} />
           ))}
           {drawn.map((c) => (
             <Circle key={c.topic} cx={c.x} cy={c.y} r={c.r} color={palette.mock} />
