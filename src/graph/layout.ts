@@ -35,7 +35,7 @@ const RELAX_RATE = 1.2;
 /** Most clean-up passes. Fewer run when nothing overlaps any more. */
 const RELAX_PASSES_MAX = 40;
 /** Clean-up work in node-passes: a pass costs about as much as the nodes it visits, so more nodes mean fewer passes. */
-const RELAX_WORK = 200000;
+const RELAX_WORK = 100000;
 const relaxPasses = (nodes: number) => Math.round(Math.min(RELAX_PASSES_MAX, Math.max(1, RELAX_WORK / Math.max(nodes, 1))));
 /** Overlap, as a share of an item's radius, below which the clean-up stops */
 const RELAX_TOLERANCE = 0.3;
@@ -369,7 +369,7 @@ export function layoutGraph(graph: Graph, previous?: Positions, table: HubTable 
 }
 
 /** How long the structure must stay unchanged before a new layout starts (the first layout starts at once). */
-export const SETTLE_MS = 800;
+export const SETTLE_MS = 300;
 /** Time spent computing before yielding to the screen */
 export const SLICE_MS = 8;
 
@@ -392,12 +392,24 @@ export function scheduleLayout(
     sliceMs = SLICE_MS,
     previewMs = PREVIEW_MS,
     onProgress,
-  }: { settleMs?: number; sliceMs?: number; previewMs?: number; onProgress?: (positions: Positions) => void } = {},
+    onStart,
+  }: {
+    settleMs?: number;
+    sliceMs?: number;
+    previewMs?: number;
+    onProgress?: (positions: Positions) => void;
+    /** Called once, when the computation begins (after the wait for the structure to stop changing) */
+    onStart?: () => void;
+  } = {},
 ): () => void {
-  const run = startLayout(graph, previous);
+  let run: LayoutRun | undefined;
   let timer: ReturnType<typeof setTimeout>;
   let lastShown = -Infinity;
   const advance = () => {
+    if (!run) {
+      onStart?.();
+      run = startLayout(graph, previous);
+    }
     if (run.step(sliceMs)) {
       onDone(run.positions());
       return;

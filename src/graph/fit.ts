@@ -51,7 +51,9 @@ export function stretchToScreen(positions: Positions, size: Size, margin: number
   const screenShape = Math.max(size.height - margin * 2, 1) / Math.max(size.width - margin * 2, 1);
   const factor = clamp((screenShape * width) / height, 1, MAX_STRETCH);
   const centerY = (minY + maxY) / 2;
-  return new Map([...positions].map(([id, p]) => [id, { x: p.x, y: centerY + (p.y - centerY) * factor }]));
+  const stretched: Positions = new Map();
+  for (const [id, p] of positions) stretched.set(id, { x: p.x, y: centerY + (p.y - centerY) * factor });
+  return stretched;
 }
 
 /** The box that contains every point (positions must not be empty) */
@@ -77,8 +79,15 @@ const STRAY_SHARE = 0.0025;
  * The overview fits this box; panning is limited by the box of every node.
  */
 export function coreBounds(positions: Positions): Bounds {
-  const xs = [...positions.values()].map((p) => p.x).sort((a, b) => a - b);
-  const ys = [...positions.values()].map((p) => p.y).sort((a, b) => a - b);
+  const xs = new Float64Array(positions.size);
+  const ys = new Float64Array(positions.size);
+  let n = 0;
+  for (const p of positions.values()) {
+    xs[n] = p.x;
+    ys[n++] = p.y;
+  }
+  xs.sort();
+  ys.sort();
   const cut = Math.floor(positions.size * STRAY_SHARE);
   return { minX: xs[cut]!, maxX: xs[xs.length - 1 - cut]!, minY: ys[cut]!, maxY: ys[ys.length - 1 - cut]! };
 }

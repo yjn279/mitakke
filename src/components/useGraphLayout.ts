@@ -35,7 +35,6 @@ export function useGraphLayout(graph: Graph, enabled: boolean): Laid | null {
   useEffect(() => {
     if (!enabled || settledSignatureRef.current === signature) return;
     const target = graphRef.current;
-    lab?.metrics.layoutStarted(target.nodes.filter((node) => node.kind === 'item').length);
     return scheduleLayout(
       target,
       positionsRef.current,
@@ -46,6 +45,7 @@ export function useGraphLayout(graph: Graph, enabled: boolean): Laid | null {
         setStored({ signature, graph: target, positions, settled: true });
       },
       {
+        onStart: () => lab?.metrics.layoutStarted(target.nodes.filter((node) => node.kind === 'item').length),
         // Only the first layout is shown while it runs; later ones keep showing the finished one.
         onProgress: positionsRef.current ? undefined : (positions) => setStored({ signature, graph: target, positions, settled: false }),
       },
