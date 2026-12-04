@@ -12,10 +12,15 @@ import {
   TABLE_INFO,
   tagParams,
   UPDATE_MATERIALS,
+  MAX_TAG_FAILURES,
+  RECORD_TAG_FAILURE,
+  RESET_OLD_TAGS,
+  SELECT_UNTAGGED,
   UPDATE_TAGS,
   UPSERT_ITEM,
   upsertParams,
   type NewItem,
+  type TagStatus,
   type Tags,
 } from './sql';
 
@@ -112,6 +117,36 @@ export async function saveItem(db: SQLite.SQLiteDatabase, item: NewItem): Promis
 /** Writes the tagging result of an item. */
 export async function saveTags(db: SQLite.SQLiteDatabase, id: string, tags: Tags): Promise<void> {
   await db.runAsync(UPDATE_TAGS, ...tagParams(id, tags));
+}
+
+/** An item waiting to be tagged, with the page text the model gets (the two tag lists are JSON arrays). */
+export type UntaggedItem = {
+  id: string;
+  title: string;
+  description: string;
+  first_paragraph: string;
+  page_tags: string;
+  hashtags: string;
+};
+
+/** The items that wait to be tagged, newest first (at most `limit`). */
+export function untaggedItems(db: SQLite.SQLiteDatabase, limit: number): Promise<UntaggedItem[]> {
+  return db.getAllAsync<UntaggedItem>(SELECT_UNTAGGED, [limit]);
+}
+
+/** Puts the items tagged by a version older than `version` back to `pending`. */
+export async function resetOldTags(db: SQLite.SQLiteDatabase, version: number): Promise<void> {
+  await db.runAsync(RESET_OLD_TAGS, version);
+}
+
+/** Counts a failed tagging of an item; returns its failure count and new status (`failed` at the limit). */
+export async function recordTagFailure(
+  db: SQLite.SQLiteDatabase,
+  id: string,
+  version: number,
+): Promise<{ failures: number; status: TagStatus } | null> {
+  const [row] = await db.getAllAsync<{ tag_failures: number; tag_status: TagStatus }>(RECORD_TAG_FAILURE, [version, MAX_TAG_FAILURES, id]);
+  return row ? { failures: row.tag_failures, status: row.tag_status } : null;
 }
 
 /** Writes the material for tagging taken from the page. */

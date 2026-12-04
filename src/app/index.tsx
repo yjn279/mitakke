@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import type { SQLiteDatabase } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +22,7 @@ import { lab } from '../labGate';
 import { importInbox } from '../inbox/import';
 import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
+import { createTagQueue, type TagQueue } from '../tagging/queue';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
 import { SAMPLE_URLS, shouldSeed } from '../lib/sample';
@@ -81,6 +83,7 @@ export default function HomeScreen() {
 
   const [now, setNow] = useState(() => Date.now());
   const [reloadCount, setReloadCount] = useState(0);
+  const tagQueue = useRef<{ db: SQLiteDatabase; queue: TagQueue } | null>(null);
   const [version, setVersion] = useState(0);
   const [input, setInput] = useState('');
   const [loaded, setLoaded] = useState(false);
@@ -103,6 +106,7 @@ export default function HomeScreen() {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') setReloadCount((n) => n + 1);
+      else tagQueue.current?.queue.stop();
     });
     return () => subscription.remove();
   }, []);
@@ -176,6 +180,24 @@ export default function HomeScreen() {
       }
     })();
   }, [version]);
+
+  // Tag the saved items while the app is in the foreground (on devices where the model is usable), reloading after each one.
+  useEffect(() => {
+    (async () => {
+      try {
+        if (AppState.currentState !== 'active') return;
+        const db = await getDb();
+        if (tagQueue.current?.db !== db) {
+          tagQueue.current?.queue.stop();
+          tagQueue.current = { db, queue: createTagQueue({ db, onUpdated: () => setVersion((n) => n + 1) }) };
+        }
+        await tagQueue.current.queue.start();
+        setError('tag', []);
+      } catch (e) {
+        setError('tag', [describe(e)]);
+      }
+    })();
+  }, [version, reloadCount]);
 
   const save = async () => {
     if (!urlToSave) return;

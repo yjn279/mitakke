@@ -13,6 +13,7 @@ export type TagStatus = 'pending' | 'done' | 'skipped' | 'failed';
  * - `topic`: the one topic of the item (a name of the fixed list), empty until tagged.
  * - `tag_names`: JSON array of 0 to 3 names copied from the page, in display order.
  * - `tag_status`, `tag_version`: tagging state and the version of the tagging rules that produced it.
+ * - `tag_failures`: how many times tagging this item has failed since its last reset.
  * - `first_paragraph`, `page_tags`, `hashtags`: material for tagging (the latter two are JSON arrays of strings).
  */
 export const ITEM_COLUMNS = [
@@ -30,6 +31,7 @@ export const ITEM_COLUMNS = [
       "TEXT NOT NULL DEFAULT 'pending' CHECK (tag_status IN ('pending', 'done', 'skipped', 'failed') AND (tag_status <> 'done' OR topic <> ''))",
   },
   { name: 'tag_version', type: 'INTEGER', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { name: 'tag_failures', type: 'INTEGER', definition: 'INTEGER NOT NULL DEFAULT 0' },
   { name: 'first_paragraph', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT ''" },
   { name: 'page_tags', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(page_tags))" },
   { name: 'hashtags', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(hashtags))" },
@@ -82,6 +84,21 @@ export const addColumn = (column: (typeof ITEM_COLUMNS)[number]) =>
 export const UPDATE_TAGS = 'UPDATE items SET topic = ?, tag_names = ?, tag_status = ?, tag_version = ? WHERE id = ?';
 
 export const UPDATE_MATERIALS = 'UPDATE items SET first_paragraph = ?, page_tags = ?, hashtags = ? WHERE id = ?';
+
+/** After this many failures an item becomes `failed` and is not tried again until the next tagging version. */
+export const MAX_TAG_FAILURES = 3;
+
+/** Items waiting to be tagged, newest first. Items whose page was not fetched yet (`pending`, `retry`) wait for the fetch. */
+export const SELECT_UNTAGGED =
+  "SELECT id, title, description, first_paragraph, page_tags, hashtags FROM items WHERE tag_status = 'pending' AND status IN ('ok', 'failed') ORDER BY saved_at DESC LIMIT ?";
+
+/** Puts the items tagged by an older version (or failed before) back to `pending`. Their topic stays until they are tagged again. */
+export const RESET_OLD_TAGS =
+  "UPDATE items SET tag_status = 'pending', tag_failures = 0 WHERE tag_version < ? AND (tag_status <> 'pending' OR tag_failures > 0)";
+
+/** Counts one failure (params: version, limit, id). The item becomes `failed` at the limit. */
+export const RECORD_TAG_FAILURE = `UPDATE items SET tag_failures = tag_failures + 1, tag_version = ?,
+  tag_status = CASE WHEN tag_failures + 1 >= ? THEN 'failed' ELSE tag_status END WHERE id = ? RETURNING tag_failures, tag_status`;
 
 export type Tags = { topic: string; names: string[]; status: TagStatus; version: number };
 
