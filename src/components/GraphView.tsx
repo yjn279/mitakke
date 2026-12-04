@@ -1,19 +1,16 @@
 import {
-  BlendMode,
   Canvas,
-  FilterMode,
   Group,
   Paragraph,
   PaintStyle,
-  MipmapMode,
   Picture,
   PointMode,
   RoundedRect,
   Skia,
+  StrokeCap,
   TextAlign,
   createPicture,
   vec,
-  type SkImage,
   type SkParagraph,
   type SkPoint,
 } from '@shopify/react-native-skia';
@@ -53,7 +50,7 @@ import {
   type Size,
 } from '../graph/fit';
 import { levelOfDetail, type Detail } from '../graph/detail';
-import { DOT_MAX, hubDotDiameter, itemSpacing, SPRITE_CENTER, SPRITE_DISC, SPRITE_SIZE, spriteScale } from '../graph/dots';
+import { DOT_MAX, hubDotDiameter, itemSpacing } from '../graph/dots';
 import { HUB_TABLE, hubDiameter, specOf } from '../graph/hubs';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { HUB_TAG_RADIUS, STICKER_SIZE } from '../graph/stickers';
@@ -97,22 +94,6 @@ const specOfHub = (hub: Hub) => specOf(HUB_TABLE, hub.hubKind);
 const diameterOfHub = (hub: Hub) => hubDiameter(specOfHub(hub), hub.degree);
 const nameOfHub = (hub: Hub) => (specOfHub(hub).byPlatform ? strings.platform[hub.platform] : hub.label);
 
-/** A white disc, to be tinted and scaled as a dot. A sprite is cheaper to draw in bulk than a stroked point. */
-let discSprite: SkImage | undefined;
-function disc(): SkImage {
-  if (!discSprite) {
-    const surface = Skia.Surface.Make(SPRITE_SIZE, SPRITE_SIZE);
-    if (!surface) throw new Error('Could not make the surface for the dot sprite');
-    const paint = Skia.Paint();
-    paint.setAntiAlias(true);
-    paint.setColor(Skia.Color('#FFFFFF'));
-    surface.getCanvas().drawCircle(SPRITE_CENTER, SPRITE_CENTER, SPRITE_DISC / 2, paint);
-    surface.flush();
-    discSprite = surface.makeImageSnapshot();
-  }
-  return discSprite;
-}
-
 /**
  * The scene (lines, halos, dots) as one recorded picture in layout coordinates. It is drawn under the live view's matrix,
  * so a gesture only moves a matrix: nothing is rebuilt per frame. Sizes in points are fixed for the zoom where the
@@ -128,38 +109,21 @@ function recordScene(
 ): ReturnType<typeof createPicture> {
   const pad = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY, 1);
   const rect = Skia.XYWHRect(bounds.minX - pad, bounds.minY - pad, bounds.maxX - bounds.minX + 2 * pad, bounds.maxY - bounds.minY + 2 * pad);
-  const lineStyle = (color: string, opacity: number) => {
+  const paint = (color: string, opacity: number, width: number) => {
     const result = Skia.Paint();
     result.setAntiAlias(true);
     result.setStyle(PaintStyle.Stroke);
+    result.setStrokeCap(StrokeCap.Round);
     result.setColor(Skia.Color(color));
     result.setAlphaf(opacity);
     // A width of 0 is a hairline: one device pixel at any zoom, so lines keep their look under the matrix
-    result.setStrokeWidth(0);
+    result.setStrokeWidth(width);
     return result;
   };
-  const sprite = disc();
-  const source = Skia.XYWHRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
-  const sampling = { filter: FilterMode.Linear, mipmap: MipmapMode.Linear };
-  const drawDots = (canvas: Parameters<Parameters<typeof createPicture>[0]>[0], group: DotGroup) => {
-    const scale = spriteScale(group.diameter / atScale);
-    const color = Skia.Color(group.color);
-    color[3] = group.opacity;
-    const places = group.points.map((point) => Skia.RSXform(scale, 0, point.x - scale * SPRITE_CENTER, point.y - scale * SPRITE_CENTER));
-    canvas.drawAtlas(
-      sprite,
-      places.map(() => source),
-      places,
-      Skia.Paint(),
-      BlendMode.Modulate,
-      places.map(() => color),
-      sampling,
-    );
-  };
   return createPicture((canvas) => {
-    if (lines.faint.length > 0) canvas.drawPoints(PointMode.Lines, lines.faint, lineStyle(lineColor, lineOpacity.faint));
-    if (lines.strong.length > 0) canvas.drawPoints(PointMode.Lines, lines.strong, lineStyle(lineColor, lineOpacity.strong));
-    for (const group of dotGroups) drawDots(canvas, group);
+    if (lines.faint.length > 0) canvas.drawPoints(PointMode.Lines, lines.faint, paint(lineColor, lineOpacity.faint, 0));
+    if (lines.strong.length > 0) canvas.drawPoints(PointMode.Lines, lines.strong, paint(lineColor, lineOpacity.strong, 0));
+    for (const group of dotGroups) canvas.drawPoints(PointMode.Points, group.points, paint(group.color, group.opacity, group.diameter / atScale));
   }, rect);
 }
 
