@@ -64,8 +64,11 @@ let testDataActive = false;
  */
 export function databaseName(testData = false): string {
   // A static import would put the lab file name into the store build.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  if (testData && process.env.EXPO_PUBLIC_GRAPH_LAB === '1') return (require('../lab/name') as typeof import('../lab/name')).LAB_DB_NAME;
+  // The flag test comes first and alone, so that the bundler removes the whole branch from the store build.
+  if (process.env.EXPO_PUBLIC_GRAPH_LAB === '1') {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    if (testData) return (require('../lab/name') as typeof import('../lab/name')).LAB_DB_NAME;
+  }
   return 'mitakke.db';
 }
 
