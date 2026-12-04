@@ -10,7 +10,7 @@ private let textLimit = 300
 
 private let rulesJa = """
 
-大分類は、ページが主に扱う分野を1つだけ選ぶ。
+大分類は、ページが主に扱う分野を1つだけ選ぶ。古い年代の内容でも、人物・作品・演説・風景・科学を紹介するページは歴史にせず、その人物や作品の分野にする。
 
 あわせて、ページが扱う具体的な固有名（人物・場所・作品・料理・製品・プログラミング言語やツール・組織・生き物・出来事）を1〜3個挙げる。
 - タイトルが固有名（人物・場所・作品・言語など）ならそれを最初の名前にする。
@@ -67,7 +67,7 @@ private func runTagging(title: String, description: String, firstParagraph: Stri
   if !p.isEmpty && p != d { body += "\n本文冒頭: \(p)" }
   if !supplied.isEmpty { body += "\nページ付属のタグ: " + supplied.joined(separator: "、") }
   let enBody = "Title: \(title)\nDescription: \(d)\n\(p)\nPage tags: \(supplied.joined(separator: ", "))"
-  let ja = guide + "\n" + rulesJa
+  let ja = guide + "\n\n" + rulesJa
   let sch = try schema(topics: topics)
   let enPrompt = "Choose the broad topic and copy the names exactly from the page.\n" + enBody
 
