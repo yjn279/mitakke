@@ -1,3 +1,6 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
 import { ContentError } from './errors';
 import { failedMeta, resolveMeta, type FetchedPage, type MetaIo } from './resolve';
 
@@ -9,6 +12,8 @@ const ytJson = JSON.stringify({
 const xJson = JSON.stringify({ html: '<blockquote><p>just setting up my twttr</p></blockquote>' });
 const xPage = '<meta property="og:image" content="https://pbs.twimg.com/a.jpg">';
 const webPage = '<meta property="og:title" content="\u8a18\u61b6 - Wikipedia"><meta property="og:image" content="/img.png">';
+
+const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', name), 'utf8');
 
 type Route = FetchedPage | Error;
 
@@ -39,11 +44,12 @@ const X_OEMBED = `https://publish.x.com/oembed?url=${encodeURIComponent(X)}`;
 describe('resolveMeta', () => {
   it('success is ok with values and thumbnail', async () => {
     const saved: string[] = [];
-    const result = await resolveMeta(YT, io({ [YT_OEMBED]: ok(ytJson) }, saved));
+    const result = await resolveMeta(YT, io({ [YT_OEMBED]: ok(ytJson), [YT]: ok(fixture('youtube-watch.html'), YT) }, saved));
     expect(result).toEqual({
       title: 'Me at the zoo',
       author: 'jawed',
       description: null,
+      material: { firstParagraph: '', pageTags: ['zoo', 'elephants', 'jawed'], hashtags: [] },
       thumbnail: 'thumb.jpg',
       status: 'ok',
       site: 'YouTube',
@@ -163,12 +169,53 @@ describe('resolveMeta', () => {
     expect(http.error).toContain('HTTP 403');
   });
 
-  it('TikTok needs no request: the author comes from the URL and there is no title', async () => {
+  it('TikTok takes the author from the URL and the caption from the page; there is no title', async () => {
     const tiktok = 'https://www.tiktok.com/@scout2015/video/1';
-    const requested: string[] = [];
-    const result = await resolveMeta(tiktok, io({}, [], undefined, requested));
-    expect(result).toMatchObject({ status: 'ok', title: null, author: '@scout2015', thumbnail: null, error: null });
-    expect(requested).toEqual([]);
+    const result = await resolveMeta(tiktok, io({ [tiktok]: ok(fixture('tiktok.html'), tiktok) }));
+    expect(result).toMatchObject({
+      status: 'ok',
+      title: null,
+      author: '@scout2015',
+      description: 'Cooking pasta tonight \u{1F35D} #pasta #\u30ec\u30b7\u30d4 "quick"',
+      material: { firstParagraph: '', pageTags: [], hashtags: ['#pasta', '#\u30ec\u30b7\u30d4'] },
+      error: null,
+    });
+  });
+
+  it('TikTok stays ok with the reason kept when the page fails but the URL names the author', async () => {
+    const tiktok = 'https://www.tiktok.com/@scout2015/video/1';
+    const result = await resolveMeta(tiktok, io({ [tiktok]: new Error('blocked') }));
+    expect(result).toMatchObject({ status: 'ok', author: '@scout2015', description: null, error: 'TikTok page fetch failed: blocked' });
+  });
+
+  it('YouTube stays ok with the reason kept when the watch page fails', async () => {
+    const result = await resolveMeta(YT, io({ [YT_OEMBED]: ok(ytJson), [YT]: { status: 429, text: '', url: YT } }));
+    expect(result).toMatchObject({ status: 'ok', description: null, material: { pageTags: [] } });
+    expect(result.error).toContain('YouTube page fetch failed: HTTP 429');
+  });
+
+  it('Web keeps the paragraph, tags and hashtags; a page without material stays empty', async () => {
+    const web = 'https://example.com/fuji';
+    const full = await resolveMeta(web, io({ [web]: ok(fixture('article.html'), web) }));
+    expect(full.material.hashtags).toEqual(['#登山', '#Fuji', '#富士山']);
+    expect(full.material.pageTags).toContain('日本百名山');
+    expect(full.material.firstParagraph.startsWith('富士山の吉田ルート')).toBe(true);
+    const bare = await resolveMeta(web, io({ [web]: ok(fixture('bare.html'), web) }));
+    expect(bare).toMatchObject({ status: 'ok', material: { firstParagraph: '', pageTags: [], hashtags: [] } });
+  });
+
+  it('X takes hashtags from the post text', async () => {
+    const json = JSON.stringify({ html: '<blockquote><p>Setting up #twttr \uff03\u30c6\u30b9\u30c8</p></blockquote>' });
+    const result = await resolveMeta(X, io({ [X_OEMBED]: ok(json), [X]: ok(xPage, X) }));
+    expect(result.material).toEqual({ firstParagraph: '', pageTags: [], hashtags: ['#twttr', '#\u30c6\u30b9\u30c8'] });
+  });
+
+  it('a failed fetch has empty material', async () => {
+    expect((await resolveMeta(YT, io({ [YT_OEMBED]: { status: 404, text: '', url: '' } }))).material).toEqual({
+      firstParagraph: '',
+      pageTags: [],
+      hashtags: [],
+    });
   });
 
   it('a short TikTok URL takes the author from the redirect target', async () => {

@@ -191,6 +191,7 @@ function applyMeta(db: Db, id: string, meta: Partial<MetaResult>) {
     title: null,
     author: null,
     description: null,
+    material: { firstParagraph: '', pageTags: [], hashtags: [] },
     thumbnail: null,
     status: 'ok',
     site: '',

@@ -49,6 +49,18 @@ export function instagramAuthor(ogTitle: string | null): string | null {
   return match ? match[1].trim() : null;
 }
 
+/** The description every YouTube page carries when the video has none of its own. It says nothing about the video. */
+export const YOUTUBE_GENERIC_DESCRIPTION =
+  'Enjoy the videos and music you love, upload original content, and share it all with friends, family, and the world on YouTube.';
+
+/** The caption (`"desc"`) in the JSON a TikTok video page embeds. Null when absent; throws if the JSON string is unreadable. */
+export function tiktokCaption(html: string): string | null {
+  const match = /"desc":("(?:[^"\\]|\\.)+")/.exec(html);
+  if (!match) return null;
+  const caption = tidy(JSON.parse(match[1]) as string);
+  return caption || null;
+}
+
 /** The author (`@handle`) in an X or TikTok URL, or null. */
 export function authorFromUrl(url: string): string | null {
   const parsed = parseUrl(url);
