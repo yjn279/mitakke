@@ -35,7 +35,10 @@ const CARD_HEIGHT = graphCard.thumbnail + 2 * (spacing.medium + spacing.small);
 const SLOT = CARD_HEIGHT + spacing.medium;
 
 type Props = {
+  /** Identifies what the sheet shows (a topic, or a line); a different one starts from the top */
   topic: string;
+  /** The heading, when it is not the topic itself (a line shows "A × B") */
+  title?: string;
   /** The topic's circle as of the slider's date, or undefined while it has no card yet. The cards follow it. */
   circle: Circle | undefined;
   /** The saved items by id, to draw the cards */
@@ -48,7 +51,7 @@ type Props = {
  * The sheet of a tapped circle: the topic's concrete names as chips (one at a time) and its cards. It sits over the bottom of the
  * screen and leaves the map as it is. Only the cards near the screen are drawn.
  */
-export function InterestSheet({ topic, circle, byId, onOpen, onClose }: Props) {
+export function InterestSheet({ topic, title: heading = topic, circle, byId, onOpen, onClose }: Props) {
   const { height: screenHeight } = useWindowDimensions();
   // The chosen name belongs to one topic; another circle starts from all of its cards.
   const [chosen, setChosen] = useState<{ topic: string; name: string | null }>({ topic, name: null });
@@ -103,7 +106,7 @@ export function InterestSheet({ topic, circle, byId, onOpen, onClose }: Props) {
           <View style={styles.head}>
             <View style={styles.titles}>
               <Text ref={title} accessibilityRole="header" style={styles.title}>
-                {topic}
+                {heading}
               </Text>
               <Text style={styles.sub}>
                 {strings.interestSheetCount(data.cards.length)}

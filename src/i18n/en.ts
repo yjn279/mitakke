@@ -24,6 +24,8 @@ export const en: typeof ja = {
   viewConnections: 'Connections',
   interestMap: 'Interest map',
   interestLegend: 'Circle size = how much you saved',
+  interestLegendWithLines: 'Circle size = how much you saved ・ Line shade = cards sharing a name',
+  interestLine: (a, b, count) => `${a} and ${b}, ${count} ${count === 1 ? 'card' : 'cards'}`,
   interestCircle: (topic, count) => `${topic}, ${count} ${count === 1 ? 'card' : 'cards'}`,
   interestSheetCount: (count) => `${count} ${count === 1 ? 'card' : 'cards'}`,
   interestChipsHint: 'Tap a name to narrow down',

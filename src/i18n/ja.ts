@@ -22,6 +22,8 @@ export const ja = {
   viewConnections: 'つながり',
   interestMap: '関心の地図',
   interestLegend: '丸の大きさ＝保存した量',
+  interestLegendWithLines: '丸の大きさ＝保存した量 ・ 線の濃さ＝同じ名前のカードの数',
+  interestLine: (a: string, b: string, count: number) => `${a} と ${b}、${count}枚`,
   interestCircle: (topic: string, count: number) => `${topic}、${count}枚`,
   interestSheetCount: (count: number) => `${count}枚`,
   interestChipsHint: '名前をタップで絞り込み',
