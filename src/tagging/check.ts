@@ -66,7 +66,6 @@ const SYMBOL = /[()（）[\]【】「」『』<>{}]/;
 const YEAR = /[0-9]{4}/;
 const CJK = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 const PLAIN_LATIN = /^[A-Za-z0-9 '’.-]+$/;
-const LATIN_LETTER = /[a-z]/;
 
 /** The width- and case-insensitive form used to compare names and page text. */
 export function fold(text: string): string {
@@ -84,13 +83,25 @@ function textsOf(material: TagMaterial): string[] {
   return [material.title, material.description.slice(0, TEXT_LIMIT), material.firstParagraph.slice(0, TEXT_LIMIT), ...supplied];
 }
 
-/** Whether the folded name is written in the folded text. A Latin edge must not touch another Latin letter. */
-function occursIn(name: string, text: string): boolean {
+/** The same texts before clipping, in the same order, to see what follows the clip. */
+function fullTextsOf(material: TagMaterial): string[] {
+  const supplied = [...material.pageTags, ...material.hashtags].slice(0, SUPPLIED_LIMIT);
+  return [material.title, material.description, material.firstParagraph, ...supplied];
+}
+
+/** A character of Latin script or a digit: what must not touch the edge of a Latin name. */
+const WORD_CHAR = /[\p{Script=Latin}\p{N}]/u;
+
+/**
+ * Whether the folded name is written in the folded `text`, a clipped copy of `full`. A Latin name matches on word boundaries:
+ * the characters right before and after it, in the full text, are not Latin letters or digits. A name cut by the clip is no match.
+ */
+function occursIn(name: string, text: string, full: string): boolean {
   for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
-    const before = text[at - 1];
-    const after = text[at + name.length];
-    const cutBefore = LATIN_LETTER.test(name[0]) && before !== undefined && LATIN_LETTER.test(before);
-    const cutAfter = LATIN_LETTER.test(name[name.length - 1]) && after !== undefined && LATIN_LETTER.test(after);
+    const before = full[at - 1];
+    const after = full[at + name.length];
+    const cutBefore = WORD_CHAR.test(name[0]) && before !== undefined && WORD_CHAR.test(before);
+    const cutAfter = WORD_CHAR.test(name[name.length - 1]) && after !== undefined && WORD_CHAR.test(after);
     if (!cutBefore && !cutAfter) return true;
   }
   return false;
@@ -179,13 +190,14 @@ export function broadTermsOf(topics: readonly string[]): Set<string> {
 /** The names to save for one item, from the model's raw names and the page text. */
 export function checkNames(raw: RawTagging['names'], material: TagMaterial, topics: readonly string[]): string[] {
   const texts = textsOf(material);
-  const haystack = texts.map(fold);
+  const fulls = fullTextsOf(material).map(fold);
+  const haystack = texts.map((text, i) => ({ text: fold(text), full: fulls[i] }));
   const broadTerms = broadTermsOf(topics);
   const kept: string[] = [];
   for (const { name: rawName, kind } of raw) {
     const name = normalizeName(rawName);
     if (name === '' || name.length > MAX_NAME_LENGTH) continue;
-    if (!haystack.some((text) => occursIn(fold(name), text))) continue;
+    if (!haystack.some(({ text, full }) => occursIn(fold(name), text, full))) continue;
     if (dropReason(name, kind, broadTerms) !== null) continue;
     if (copiesTitle(name, material.title)) continue;
     const shown = shownName(name, texts);

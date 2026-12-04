@@ -141,3 +141,30 @@ describe('topic', () => {
     expect(checkTagging({ topic: '野球', names: [] }, m, TOPICS)).toEqual({ topic: null, names: [] });
   });
 });
+
+describe('names match the page on word boundaries', () => {
+  it('rejects a Latin name cut short of the page word', () => {
+    const m = material({ title: 'Portrait of John Charles Duncan' });
+    expect(checkNames(names(['John Charles Dunc']), m, TOPICS)).toEqual([]);
+    expect(checkNames(names(['John Charles Duncan']), m, TOPICS)).toEqual(['John Charles Duncan']);
+  });
+
+  it('rejects a name that ends where the model was given only part of the text', () => {
+    const m = material({ title: 'Apollo 17', description: `${'x'.repeat(283)}John Charles Dunc` + 'an was a pilot.' });
+    expect(m.description.slice(0, 300)).toMatch(/John Charles Dunc$/);
+    expect(checkNames(names(['John Charles Dunc']), m, TOPICS)).toEqual([]);
+  });
+
+  it('rejects a Latin name that touches a digit', () => {
+    expect(checkNames(names(['Apollo']), material({ title: 'Apollo17 mission' }), TOPICS)).toEqual([]);
+  });
+
+  it('accepts a Latin name followed by an apostrophe, a mark or Japanese text', () => {
+    expect(checkNames(names(['NASA', 'organization_x']), material({ title: "NASA's new telescope" }), TOPICS)).toEqual(['NASA']);
+    expect(checkNames(names(['NASA', 'organization_x']), material({ title: 'NASAが発表' }), TOPICS)).toEqual(['NASA']);
+  });
+
+  it('leaves Japanese names alone', () => {
+    expect(checkNames(names(['富士山', 'place']), material({ title: '富士山頂からの眺め' }), TOPICS)).toEqual(['富士山']);
+  });
+});
