@@ -90,7 +90,7 @@ export const MAX_TAG_FAILURES = 3;
 
 /** Items waiting to be tagged, newest first. Items whose page was not fetched yet (`pending`, `retry`) wait for the fetch. */
 export const SELECT_UNTAGGED =
-  "SELECT id, title, description, first_paragraph, page_tags, hashtags FROM items WHERE tag_status = 'pending' AND status IN ('ok', 'failed') ORDER BY saved_at DESC LIMIT ?";
+  "SELECT id, url, platform, status, title, description, first_paragraph, page_tags, hashtags FROM items WHERE tag_status = 'pending' AND status IN ('ok', 'failed') ORDER BY saved_at DESC LIMIT ?";
 
 /** How many items are in each tagging state. */
 export const SELECT_TAG_COUNTS = 'SELECT tag_status AS status, COUNT(*) AS count FROM items GROUP BY tag_status';

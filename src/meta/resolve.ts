@@ -56,7 +56,7 @@ export type MetaResult = {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-async function getOk(io: MetaIo, url: string, kind: BodyKind): Promise<FetchedPage> {
+export async function getOk(io: Pick<MetaIo, 'get'>, url: string, kind: BodyKind): Promise<FetchedPage> {
   let page: FetchedPage;
   try {
     page = await io.get(url, kind);

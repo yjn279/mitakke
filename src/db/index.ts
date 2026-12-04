@@ -126,6 +126,9 @@ export async function saveTags(db: SQLite.SQLiteDatabase, id: string, tags: Tags
 /** An item waiting to be tagged, with the page text the model gets (the two tag lists are JSON arrays). */
 export type UntaggedItem = {
   id: string;
+  url: string;
+  platform: Platform;
+  status: Item['status'];
   title: string;
   description: string;
   first_paragraph: string;

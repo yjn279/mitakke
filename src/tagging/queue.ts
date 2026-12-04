@@ -6,7 +6,14 @@
  */
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { recordTagFailure, resetOldTags, saveTags, untaggedItems, type UntaggedItem } from '../db';
+import { recordTagFailure, resetOldTags, saveMaterials, saveTags, untaggedItems, type UntaggedItem } from '../db';
+import { withTimeout } from '../meta/async';
+import { backfillMaterial, hasPageMaterial } from '../meta/backfill';
+import { TransientError } from '../meta/errors';
+import { FETCH_TIMEOUT_MS } from '../meta/limits';
+import { hashtagsIn } from '../meta/material';
+import type { MetaIo } from '../meta/resolve';
+import { ioFor } from '../meta/run';
 import { checkTagging, type RawTagging, type TagMaterial } from './check';
 import { getModelAvailability, ModelError, queryTagging, type ModelAvailability, type TopicDef } from './model';
 import { TOPICS } from './topics';
@@ -33,6 +40,8 @@ export interface TagQueueOptions {
   /** Called after each item is saved. */
   onUpdated: () => void;
   model?: TagModel;
+  /** The requests of the material backfill (only `get` is used; a thumbnail is never fetched). */
+  io?: (id: string, signal: AbortSignal) => Pick<MetaIo, 'get'>;
   topics?: readonly TopicDef[];
 }
 
@@ -48,22 +57,33 @@ function materialOf(item: UntaggedItem): TagMaterial {
   };
 }
 
+/** Saved before the material was kept: fetched successfully, from a source with page material, and nothing of it saved yet. */
+const needsBackfill = (item: UntaggedItem) =>
+  item.status === 'ok' && hasPageMaterial(item.platform) && item.first_paragraph === '' && strings(item.page_tags).length === 0;
+
 const hasMaterial = (m: TagMaterial) =>
   m.title !== '' || m.description !== '' || m.firstParagraph !== '' || m.pageTags.length > 0 || m.hashtags.length > 0;
 
-export function createTagQueue({ db, onUpdated, model = deviceModel, topics = TOPICS }: TagQueueOptions): TagQueue {
+export function createTagQueue({ db, onUpdated, model = deviceModel, io = ioFor, topics = TOPICS }: TagQueueOptions): TagQueue {
   let running: Promise<void> | null = null;
   let active = false;
 
   /** Tags one item. Returns false when the model cannot be used now (the run ends), true otherwise. */
   async function tagOne(item: UntaggedItem, failedNow: Set<string>): Promise<boolean> {
-    const material = materialOf(item);
-    // The seam for the later backfill of old items' material: it comes here, before the query.
-    if (!hasMaterial(material)) {
-      await saveTags(db, item.id, { topic: '', names: [], status: 'skipped', version: TAG_VERSION });
-      return true;
-    }
     try {
+      let current = item;
+      if (needsBackfill(item)) {
+        // The page's HTML only. The material is saved before tagging; an unusable page leaves the title and description as they are.
+        const page = await withTimeout(FETCH_TIMEOUT_MS, (signal) => backfillMaterial(item.url, item.platform, io(item.id, signal)));
+        const saved = { ...page, hashtags: hashtagsIn(item.title, item.description) };
+        await saveMaterials(db, item.id, saved);
+        current = { ...item, first_paragraph: page.firstParagraph, page_tags: JSON.stringify(page.pageTags), hashtags: JSON.stringify(saved.hashtags) };
+      }
+      const material = materialOf(current);
+      if (!hasMaterial(material)) {
+        await saveTags(db, item.id, { topic: '', names: [], status: 'skipped', version: TAG_VERSION });
+        return true;
+      }
       const checked = checkTagging(await model.query(material, topics), material, topics.map((t) => t.name));
       if (checked.topic === null) throw new ModelError('failed', 'the topic is not on the fixed list');
       await saveTags(db, item.id, { topic: checked.topic, names: checked.names, status: 'done', version: TAG_VERSION });
@@ -74,6 +94,11 @@ export function createTagQueue({ db, onUpdated, model = deviceModel, topics = TO
         return false;
       }
       failedNow.add(item.id);
+      if (e instanceof TransientError) {
+        // The network stopped the backfill: not a tagging failure. The item is tried again at the next launch.
+        console.warn(`tagging waits for the page: ${item.url}: ${e.message}`);
+        return true;
+      }
       const result = await recordTagFailure(db, item.id, TAG_VERSION);
       const count = result ? `${result.failures}${result.status === 'failed' ? ', given up' : ''}` : 'item gone';
       console.warn(`tagging failed (${count}): ${item.id}: ${e instanceof Error ? e.message : String(e)}`);
