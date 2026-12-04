@@ -12,6 +12,8 @@ import { pickHubTags, pickStickers, stickerBox, tagSize, type TagPlacement } fro
 export const LABEL_AREA_SHARE = 0.25;
 /** Gap between a hub's dot and its label, in points */
 export const LABEL_GAP = 4;
+/** How much farther from the dot each further ring of places for a label lies, in points */
+const LABEL_STEP = 14;
 
 export type Detail = {
   /** Item node ids drawn as stickers */
@@ -40,7 +42,10 @@ export type DetailInput = {
   /** The text of a hub's tag and label */
   nameOf: (hub: Extract<Graph['nodes'][number], { kind: 'hub' }>) => string;
   /** The size of a hub's label text (the drawing code measures it; a test estimates it) */
-  measure: (hub: Extract<Graph['nodes'][number], { kind: 'hub' }>) => { width: number; height: number };
+  measure: (hub: Extract<Graph['nodes'][number], { kind: 'hub' }>) => {
+    width: number;
+    height: number;
+  };
   /** Hubs for which a label must not be chosen */
   skipLabel?: (id: string) => boolean;
 };
@@ -49,7 +54,17 @@ export type DetailInput = {
  * Tags first (they are the largest), then stickers where no tag is, then labels where neither is. Each looks at the
  * view's screen space only, so a view of 10 items and a view of 10,000 follow the same rule.
  */
-export function levelOfDetail({ graph, positions, spacing, hubSpacing = Infinity, view, size, nameOf, measure, skipLabel }: DetailInput): Detail {
+export function levelOfDetail({
+  graph,
+  positions,
+  spacing,
+  hubSpacing = Infinity,
+  view,
+  size,
+  nameOf,
+  measure,
+  skipLabel,
+}: DetailInput): Detail {
   const hubScale = hubDotScale(hubSpacing * view.scale);
   const hubs = graph.nodes.filter((node) => node.kind === 'hub');
   const items = graph.nodes.filter((node) => node.kind === 'item').map((node) => ({ id: node.id, ...positions.get(node.id)! }));
@@ -83,14 +98,31 @@ export function levelOfDetail({ graph, positions, spacing, hubSpacing = Infinity
     const spec = specOf(HUB_TABLE, hub.hubKind);
     const { width, height } = measure(hub);
     const reach = hubDotDiameter(hubDiameter(spec, hub.degree), hubScale) / 2 + LABEL_GAP;
-    // Under the dot first; when that place is taken: above it, then to its right, then to its left
-    const boxAt = (left: number, top: number): Box => ({ left, top, width, height });
+    // Under the dot first; when that place is taken: above, right, left, then the diagonals, then the same a little farther out
+    const boxAt = (left: number, top: number): Box => ({
+      left,
+      top,
+      width,
+      height,
+    });
+    const alternatives = (): Box[] => {
+      const list: Box[] = [];
+      for (const extra of [0, LABEL_STEP, 2 * LABEL_STEP]) {
+        const r = reach + extra;
+        const d = r * 0.75;
+        if (extra > 0) list.push(boxAt(x - width / 2, y + r), boxAt(x - width / 2, y - r - height));
+        else list.push(boxAt(x - width / 2, y - r - height), boxAt(x + r, y - height / 2), boxAt(x - r - width, y - height / 2));
+        list.push(boxAt(x + d, y + d), boxAt(x - d - width, y + d), boxAt(x + d, y - d - height), boxAt(x - d - width, y - d - height));
+        if (extra > 0) list.push(boxAt(x + r, y - height / 2), boxAt(x - r - width, y - height / 2));
+      }
+      return list;
+    };
     candidates.push({
       id: hub.id,
       ...boxAt(x - width / 2, y + reach),
       required: spec.required,
       priority: labelPriority(spec, hub.degree),
-      alternatives: [boxAt(x - width / 2, y - reach - height), boxAt(x + reach, y - height / 2), boxAt(x - reach - width, y - height / 2)],
+      alternatives,
     });
     anchors.set(hub.id, { x, y });
   }
@@ -99,7 +131,12 @@ export function levelOfDetail({ graph, positions, spacing, hubSpacing = Infinity
   return {
     stickers,
     tags,
-    labels: [...shown].map(([id, box]) => ({ id, ...box, dx: box.left - anchors.get(id)!.x, dy: box.top - anchors.get(id)!.y })),
+    labels: [...shown].map(([id, box]) => ({
+      id,
+      ...box,
+      dx: box.left - anchors.get(id)!.x,
+      dy: box.top - anchors.get(id)!.y,
+    })),
     dotDiameter: dotDiameter(spacing * view.scale),
     lineOpacity: lineOpacity(lineDensity(graph, positions, view, size)),
     hubScale,

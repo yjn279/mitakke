@@ -430,7 +430,7 @@ describe('chooseLabels', () => {
   it('moves an optional label to the first alternative place that is free', () => {
     const blocked = { left: 0, top: 0, width: 50, height: 12 };
     const above = { left: 0, top: -20, width: 50, height: 12 };
-    const crowded = { ...label('a', 0, 1), alternatives: [blocked, above] };
+    const crowded = { ...label('a', 0, 1), alternatives: () => [blocked, above] };
     expect(placeLabels([crowded], 390, [blocked]).get('a')).toEqual(above);
     expect(placeLabels([crowded], 390, [blocked, above]).has('a')).toBe(false);
   });
