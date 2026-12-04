@@ -16,7 +16,7 @@ import { ItemList } from '../components/ItemList';
 import { Shadowed } from '../components/Shadowed';
 import { SiteFilter } from '../components/SiteFilter';
 import { useGraphLayout } from '../components/useGraphLayout';
-import { deleteItem, getDb, getRealDb, saveItem, searchItems, taggedItems, type Item } from '../db';
+import { deleteItem, getDb, getRealDb, saveItem, searchItems, taggedItems, tagProgressNow, type Item } from '../db';
 import { buildGraph } from '../graph/build';
 import { lang, strings } from '../i18n';
 import type { TaggedItem } from '../interest/circles';
@@ -26,6 +26,7 @@ import { importInbox } from '../inbox/import';
 import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
 import { getModelAvailability, type ModelState } from '../tagging/model';
+import type { TagProgress } from '../tagging/progress';
 import { createTagQueue, type TagQueue } from '../tagging/queue';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
@@ -85,6 +86,7 @@ export default function HomeScreen() {
   const laid = useGraphLayout(graph, view === 'graph' && !mapShown && allItems.length > 0);
   // The map is built from the chosen site's tagged items; the search term and the order do not apply.
   const [savedTags, setSavedTags] = useState<TaggedItem[]>([]);
+  const [progress, setProgress] = useState<TagProgress | null>(null);
   const tagged = useMemo(() => {
     const ids = new Set(allItems.map((item) => item.id));
     return savedTags.filter((item) => ids.has(item.id));
@@ -175,6 +177,7 @@ export default function HomeScreen() {
         if (cancelled) return;
         setSaved(everything);
         setSavedTags(await taggedItems(db));
+        setProgress(await tagProgressNow(db));
         setChosenSite((current) => resolveSite(current, siteOptions(everything)));
         setFound(loaded);
         setLoaded(true);
@@ -394,7 +397,7 @@ export default function HomeScreen() {
                 <EmptyState />
               </View>
             ) : mapShown ? (
-              <InterestView tagged={tagged} byId={byId} now={now} onOpen={open} bottomInset={insets.bottom} />
+              <InterestView tagged={tagged} byId={byId} now={now} onOpen={open} bottomInset={insets.bottom} progress={progress} />
             ) : (
               <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
             ))}

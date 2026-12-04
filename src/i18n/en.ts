@@ -33,6 +33,7 @@ export const en: typeof ja = {
   interestSlider: 'Date',
   interestSliderValue: (date) => `Up to ${date}`,
   interestOrganizing: 'Organizing…',
+  interestOrganizingProgress: (done, total) => `Organizing ${done} / ${total}`,
   fetchFailed: "Couldn't load details",
   fetchRetry: "Will try loading details again later",
   emptyTitle: 'Stick what you see here',

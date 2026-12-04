@@ -31,6 +31,8 @@ type Props = {
   onOpenLine?: (line: Line) => void;
   /** The map was tapped where there is no circle */
   onBackground?: () => void;
+  /** While tagging goes on, the one-line legend row shows this instead of the legend. */
+  progress?: string | null;
 };
 
 type Drawn = { topic: string; count: number; x: number; y: number; r: number; paragraph: SkParagraph; labelLeft: number; labelTop: number; labelWidth: number };
@@ -49,7 +51,7 @@ function paragraphOf(text: string, width: number): SkParagraph {
  * The interest map: one plain circle per topic, sized by the number of cards, with the topic's name under it and a one-line
  * legend below. Tapping a circle only reports it; the map never moves or zooms.
  */
-export function InterestMap({ items, asOf, selected, onOpen, onOpenLine, onBackground }: Props) {
+export function InterestMap({ items, asOf, selected, onOpen, onOpenLine, onBackground, progress }: Props) {
   const [size, setSize] = useState<Size | null>(null);
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -64,7 +66,7 @@ export function InterestMap({ items, asOf, selected, onOpen, onOpenLine, onBackg
         {size && <MapCanvas items={items} asOf={asOf} selected={selected} onOpen={onOpen} onOpenLine={onOpenLine} onBackground={onBackground} size={size} lines={lines} />}
       </View>
       <Text style={styles.legend} numberOfLines={1}>
-        {lines.length > 0 ? strings.interestLegendWithLines : strings.interestLegend}
+        {progress ?? (lines.length > 0 ? strings.interestLegendWithLines : strings.interestLegend)}
       </Text>
     </View>
   );

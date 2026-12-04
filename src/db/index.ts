@@ -3,6 +3,7 @@ import * as SQLite from 'expo-sqlite';
 import type { TaggedItem } from '../interest/circles';
 import type { Platform } from '../lib/url';
 import { deleteThumbnail } from '../meta/thumbnails';
+import { tagProgress, type TagCount, type TagProgress } from '../tagging/progress';
 import {
   addColumn,
   buildSearch,
@@ -16,6 +17,7 @@ import {
   MAX_TAG_FAILURES,
   RECORD_TAG_FAILURE,
   RESET_OLD_TAGS,
+  SELECT_TAG_COUNTS,
   SELECT_TAGGED,
   SELECT_UNTAGGED,
   UPDATE_TAGS,
@@ -134,6 +136,11 @@ export type UntaggedItem = {
 /** The items that wait to be tagged, newest first (at most `limit`). */
 export function untaggedItems(db: SQLite.SQLiteDatabase, limit: number): Promise<UntaggedItem[]> {
   return db.getAllAsync<UntaggedItem>(SELECT_UNTAGGED, [limit]);
+}
+
+/** How far the tagging is: tagged items over the tagged and waiting ones, or null when nothing waits. */
+export async function tagProgressNow(db: SQLite.SQLiteDatabase): Promise<TagProgress | null> {
+  return tagProgress(await db.getAllAsync<TagCount>(SELECT_TAG_COUNTS));
 }
 
 /** The items that have a topic, for the interest map. */
