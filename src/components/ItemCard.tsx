@@ -14,14 +14,21 @@ import { border, font, fontSize, graphCard, palette, radius, shadow, spacing } f
 import { siteColor } from '../theme/site';
 import { Shadowed } from './Shadowed';
 
-/** The card of the item picked in the graph: its photo, title, site tag and date. Tapping it opens the original post. */
-export function ItemCard({ item, onOpen }: { item: Item; onOpen: (url: string) => void }) {
+/**
+ * The card of the item picked in the graph: its photo, title, site tag and date. Tapping it opens the original post.
+ * By default it floats at the bottom of the screen; `inline` leaves its place to the caller (a row of a list).
+ */
+export function ItemCard({ item, onOpen, inline = false }: { item: Item; onOpen: (url: string) => void; inline?: boolean }) {
   const title = displayTitle(item);
   const site = siteLabel(item);
   const [now] = useState(() => Date.now());
   const { source, date } = cardCaption(item, now, lang);
   return (
-    <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.wrapper} pointerEvents="box-none">
+    <Animated.View
+      entering={inline ? undefined : FadeIn.duration(160)}
+      exiting={inline ? undefined : FadeOut.duration(120)}
+      style={inline ? undefined : styles.wrapper}
+      pointerEvents="box-none">
       <Shadowed layers={shadow.paper} borderRadius={graphCard.radius}>
         <Pressable
           onPress={() => onOpen(item.url)}

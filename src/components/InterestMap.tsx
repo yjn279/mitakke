@@ -25,6 +25,8 @@ type Props = {
   selected: string | null;
   /** A circle was tapped. The map itself does not change. */
   onOpen: (topic: string) => void;
+  /** The map was tapped where there is no circle */
+  onBackground?: () => void;
 };
 
 type Drawn = { topic: string; count: number; x: number; y: number; r: number; paragraph: SkParagraph; labelLeft: number; labelTop: number; labelWidth: number };
@@ -43,7 +45,7 @@ function paragraphOf(text: string, width: number): SkParagraph {
  * The interest map: one plain circle per topic, sized by the number of cards, with the topic's name under it and a one-line
  * legend below. Tapping a circle only reports it; the map never moves or zooms.
  */
-export function InterestMap({ items, asOf, selected, onOpen }: Props) {
+export function InterestMap({ items, asOf, selected, onOpen, onBackground }: Props) {
   const [size, setSize] = useState<Size | null>(null);
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -53,7 +55,7 @@ export function InterestMap({ items, asOf, selected, onOpen }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.map} onLayout={onLayout}>
-        {size && <MapCanvas items={items} asOf={asOf} selected={selected} onOpen={onOpen} size={size} />}
+        {size && <MapCanvas items={items} asOf={asOf} selected={selected} onOpen={onOpen} onBackground={onBackground} size={size} />}
       </View>
       <Text style={styles.legend} numberOfLines={1}>
         {strings.interestLegend}
@@ -62,7 +64,7 @@ export function InterestMap({ items, asOf, selected, onOpen }: Props) {
   );
 }
 
-function MapCanvas({ items, asOf, selected, onOpen, size }: Props & { size: Size }) {
+function MapCanvas({ items, asOf, selected, onOpen, onBackground, size }: Props & { size: Size }) {
   // Where the circles sit comes from all the items; the slider's date never enters here.
   const placement = useMemo(
     () => placeCircles(circlesAsOf(items, Infinity).map(({ topic, count }) => ({ topic, count })), size),
@@ -88,8 +90,9 @@ function MapCanvas({ items, asOf, selected, onOpen, size }: Props & { size: Size
     (x: number, y: number) => {
       const topic = hitTest(exact, x, y, IDENTITY, 0) ?? hitTest(reach, x, y, IDENTITY, 0);
       if (topic !== null) onOpen(topic);
+      else onBackground?.();
     },
-    [exact, reach, onOpen],
+    [exact, reach, onOpen, onBackground],
   );
   const tap = useTapGesture({
     onDeactivate: (event) => {
