@@ -26,6 +26,8 @@ export const ja = {
   interestSheetCount: (count: number) => `${count}枚`,
   interestChipsHint: '名前をタップで絞り込み',
   interestChip: (name: string, count: number, selected: boolean) => `${name}、${count}枚${selected ? '、絞り込み中' : ''}`,
+  interestSlider: '日付',
+  interestSliderValue: (date: string) => `${date}まで`,
   fetchFailed: '情報を取得できませんでした',
   fetchRetry: '情報の取得は、あとでやり直します',
   emptyTitle: '見たものを、ここに貼っていこう',

@@ -28,6 +28,8 @@ export const en: typeof ja = {
   interestSheetCount: (count) => `${count} ${count === 1 ? 'card' : 'cards'}`,
   interestChipsHint: 'Tap a name to narrow down',
   interestChip: (name, count, selected) => `${name}, ${count} ${count === 1 ? 'card' : 'cards'}${selected ? ', selected' : ''}`,
+  interestSlider: 'Date',
+  interestSliderValue: (date) => `Up to ${date}`,
   fetchFailed: "Couldn't load details",
   fetchRetry: "Will try loading details again later",
   emptyTitle: 'Stick what you see here',
