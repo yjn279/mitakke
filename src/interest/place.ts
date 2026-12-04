@@ -23,6 +23,8 @@ export const LABEL_MAX_WIDTH = 120;
 /** Free space kept around the map and between neighbours, in points */
 export const MARGIN = 16;
 const GAP = 6;
+/** The least space between two circles, so the line joining them shows as a segment long enough to see and to touch */
+export const CIRCLE_GAP = 22;
 /** The smallest circle, so that a circle of one card can still be seen and touched */
 export const MIN_RADIUS = 14;
 /** The largest circle, as a share of the shorter side of the map */
@@ -57,9 +59,9 @@ function distanceToBox(x: number, y: number, box: Box) {
   return Math.hypot(dx, dy);
 }
 
-/** Whether two circles-with-labels come closer than `GAP` */
+/** Whether two circles-with-labels come closer than `CIRCLE_GAP` (circles) or `GAP` (labels) */
 function collide(a: Shape, b: Shape): boolean {
-  if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + GAP) return true;
+  if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + CIRCLE_GAP) return true;
   if (distanceToBox(a.x, a.y, b.label) < a.r + GAP || distanceToBox(b.x, b.y, a.label) < b.r + GAP) return true;
   return gapBetween(a.label, b.label) < GAP;
 }

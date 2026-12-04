@@ -35,6 +35,14 @@ describe('placeCircles', () => {
     }
   });
 
+  it.each(SIZES)('leaves 20 points or more of line between neighbouring circles at %j', (size) => {
+    const { positions, unit } = placeCircles(counts(22), size);
+    const shapes = counts(22).map(({ topic, count }) => ({ ...positions.get(topic)!, r: radiusOf(count, unit) }));
+    for (const [i, a] of shapes.entries()) {
+      for (const b of shapes.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r).toBeGreaterThanOrEqual(20);
+    }
+  });
+
   it('gives the same placement for the same input, whatever its order', () => {
     const size = SIZES[0]!;
     const input = counts(12);
