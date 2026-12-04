@@ -29,7 +29,7 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 /** Alpha the hub simulation ends at, and the alpha it starts at when nothing is carried over */
 const ALPHA_END = 0.001;
 /** Hub simulation steps: many for few hubs, fewer as hubs multiply; continuous in the number of hubs. */
-const hubTicks = (hubs: number) => Math.round(40 + 120 / (1 + hubs / 150));
+const hubTicks = (hubs: number) => Math.round(12 + 145 / (1 + hubs / 150));
 /** How much of the average push a disc takes in one pass */
 const RELAX_RATE = 1.2;
 /** Most clean-up passes. Fewer run when nothing overlaps any more. */
@@ -160,7 +160,7 @@ export function startLayout(graph: Graph, previous?: Positions, table: HubTable 
         .distance((link) => (link.source as HubNode).radius + (link.target as HubNode).radius)
         .strength((link) => Math.min(0.6, 0.1 + 0.05 * Math.sqrt(link.weight))),
     )
-    .force('charge', forceManyBody<HubNode>().strength((hub) => -30 - 2 * Math.sqrt(hub.degree)))
+    .force('charge', forceManyBody<HubNode>().strength((hub) => -30 - 2 * Math.sqrt(hub.degree)).theta(1.2))
     .force('collide', forceCollide<HubNode>((hub) => hub.radius))
     // A gentle pull keeps separate groups from drifting apart.
     .force('x', forceX<HubNode>(0).strength(0.05))
@@ -405,8 +405,10 @@ export function scheduleLayout(
 ): () => void {
   let run: LayoutRun | undefined;
   let timer: ReturnType<typeof setTimeout>;
-  // A first layout is shown at once; a later one only when it takes longer than `previewMs`
+  // A first layout is shown at once and as it goes; a later one once, when it takes longer than `previewMs`
+  // (every showing costs a redraw of the whole scene, which would delay the layout itself)
   let lastShown = -Infinity;
+  let shown = false;
   const advance = () => {
     if (!run) {
       onStart?.();
@@ -418,8 +420,9 @@ export function scheduleLayout(
       return;
     }
     const now = performance.now();
-    if (onProgress && now - lastShown >= previewMs) {
+    if (onProgress && now - lastShown >= previewMs && !(previous && shown)) {
       lastShown = now;
+      shown = true;
       onProgress(run.positions());
     }
     timer = setTimeout(advance, 0);
