@@ -1,4 +1,4 @@
-import { assignColumns, clampRatio, columnWidth, estimateHeight, photoHeight, textLines, type CardShape } from './masonry';
+import { assignColumns, clampRatio, columnWidth, coverBox, estimateHeight, photoHeight, textLines, type CardShape } from './masonry';
 
 const WIDTH = 171;
 const memo = (title: string, note = ''): CardShape => ({ kind: 'memo', title, note });
@@ -100,5 +100,13 @@ describe('assignColumns', () => {
       expect(Math.abs(bottom(left) - bottom(right))).toBeLessThanOrEqual(Math.max(...heights));
       expect([...left, ...right].sort((a, b) => a - b)).toEqual(heights.map((_, i) => i));
     }
+  });
+});
+
+describe('coverBox', () => {
+  it('makes the short side the square and lets the long side overhang', () => {
+    expect(coverBox(2, 32)).toEqual({ width: 64, height: 32 });
+    expect(coverBox(0.5, 32)).toEqual({ width: 32, height: 64 });
+    expect(coverBox(1, 32)).toEqual({ width: 32, height: 32 });
   });
 });

@@ -7,8 +7,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Tutorial } from '../components/Tutorial';
 import { TutorialContext } from '../components/TutorialContext';
 import { shouldAutoShow } from '../lib/tutorial';
+import { limitImageMemory } from '../meta/imageCache';
 
 const ONBOARDED_KEY = 'onboarded';
+
+limitImageMemory();
 
 export default function RootLayout() {
   // Read synchronously so the first frame is already the right screen.

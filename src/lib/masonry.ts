@@ -8,6 +8,14 @@ export function clampRatio(width: number, height: number): number {
   return Math.min(max, Math.max(min, width / height));
 }
 
+/**
+ * The size of a photo that fills a square of `side` with `cover`: its short side is `side` and the long side overhangs.
+ * Loading the photo at this size keeps it sharp, because it is decoded to fit inside the view, not to fill it.
+ */
+export function coverBox(ratio: number, side: number): { width: number; height: number } {
+  return ratio >= 1 ? { width: side * ratio, height: side } : { width: side, height: side / ratio };
+}
+
 /** Width of one card column on a screen of this width */
 export function columnWidth(screenWidth: number): number {
   return (screenWidth - layout.cardMargin * 2 - layout.columnGap) / 2;

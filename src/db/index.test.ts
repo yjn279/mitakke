@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 
-import { deleteItem, prepareDb } from './index';
+import { databaseName, deleteItem, prepareDb } from './index';
 import { buildSearch, metaParams, SELECT_ITEMS, UPDATE_META, UPSERT_ITEM, upsertParams } from './sql';
 import { resolveMeta } from '../meta/resolve';
 import { deleteThumbnail } from '../meta/thumbnails';
@@ -154,5 +154,25 @@ describe('saving the fetch result', () => {
     expect(await savedSite(page, '<title>T</title>')).toEqual({ status: 'ok', site: 'Example' });
     expect(await savedSite(page, '<html></html>')).toEqual({ status: 'failed', site: 'Example' });
     expect(await savedSite(page, new Error('offline'))).toEqual({ status: 'retry', site: 'Example' });
+  });
+});
+
+describe('databaseName', () => {
+  const original = process.env.EXPO_PUBLIC_GRAPH_LAB;
+  afterEach(() => {
+    if (original === undefined) delete process.env.EXPO_PUBLIC_GRAPH_LAB;
+    else process.env.EXPO_PUBLIC_GRAPH_LAB = original;
+  });
+
+  it('is the real DB unless the lab flag is 1', () => {
+    delete process.env.EXPO_PUBLIC_GRAPH_LAB;
+    expect(databaseName()).toBe('mitakke.db');
+    process.env.EXPO_PUBLIC_GRAPH_LAB = '0';
+    expect(databaseName()).toBe('mitakke.db');
+  });
+
+  it('is the lab DB when the lab flag is 1', () => {
+    process.env.EXPO_PUBLIC_GRAPH_LAB = '1';
+    expect(databaseName()).toBe('mitakke-lab.db');
   });
 });

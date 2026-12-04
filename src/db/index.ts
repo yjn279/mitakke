@@ -40,10 +40,21 @@ export async function prepareDb(db: Pick<SQLite.SQLiteDatabase, 'execAsync' | 'g
 
 let opened: Promise<SQLite.SQLiteDatabase> | null = null;
 
+/**
+ * The DB file to open: the real one, or the internal (lab) build's own file. The condition is written inline so that
+ * the lab file name is not in the app that goes to the store (see `src/labGate.ts`).
+ */
+export function databaseName(): string {
+  // A static import would put the lab file name into the store build.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  if (process.env.EXPO_PUBLIC_GRAPH_LAB === '1') return (require('../lab/name') as typeof import('../lab/name')).LAB_DB_NAME;
+  return 'mitakke.db';
+}
+
 /** The DB lives in the app's own area (default location), never in the App Group container. */
 export function getDb(): Promise<SQLite.SQLiteDatabase> {
   opened ??= (async () => {
-    const db = await SQLite.openDatabaseAsync('mitakke.db');
+    const db = await SQLite.openDatabaseAsync(databaseName());
     await prepareDb(db);
     return db;
   })();

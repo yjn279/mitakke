@@ -18,6 +18,12 @@ describe('hitTest', () => {
     expect(hitTest(targets, 210, 220, view, 8)).toBe('far');
   });
 
+  it('keeps the finger slop around the smallest dot (2 points)', () => {
+    const dot: Target[] = [{ id: 'dot', x: 0, y: 0, radius: 1 }];
+    expect(hitTest(dot, 10 + 1 + 14, 20, view, 14)).toBe('dot');
+    expect(hitTest(dot, 10 + 1 + 14.5, 20, view, 14)).toBeNull();
+  });
+
   it('picks nothing on empty space', () => {
     expect(hitTest(targets, 100, 300, view, 8)).toBeNull();
     expect(hitTest([], 0, 0, view, 8)).toBeNull();

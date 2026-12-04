@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { graphSignature, type Graph } from '../graph/build';
 import { scheduleLayout, type Positions } from '../graph/layout';
+import { lab } from '../labGate';
 
 export type Laid = {
   /** The graph as it is now. The layout is kept while only labels change, so this can be newer than the layout. */
@@ -17,8 +18,8 @@ type Stored = { signature: string; graph: Graph; positions: Positions; settled: 
  * The layout of `graph`. It is recomputed only when the structure changes and has stopped changing for a moment,
  * starting from the previous positions, and only while `enabled`. The computation runs in short slices so that the
  * screen keeps responding (`scheduleLayout`). The previous positions outlive the view that shows them.
- * While a new layout is computed, the latest finished one is returned. When there is none yet (the first time),
- * the positions so far are returned, `settled` false, so that the nodes can be drawn at once.
+ * While a new layout is computed, the latest finished one is returned, until the computation has taken a while:
+ * then the positions so far are returned, `settled` false, so that the nodes can be drawn before it ends.
  */
 export function useGraphLayout(graph: Graph, enabled: boolean): Laid | null {
   const [stored, setStored] = useState<Stored | null>(null);
@@ -38,13 +39,15 @@ export function useGraphLayout(graph: Graph, enabled: boolean): Laid | null {
       target,
       positionsRef.current,
       (positions) => {
+        lab?.metrics.layoutFinished();
         settledSignatureRef.current = signature;
         positionsRef.current = positions;
         setStored({ signature, graph: target, positions, settled: true });
       },
       {
-        // Only the first layout is shown while it runs; later ones keep showing the finished one.
-        onProgress: positionsRef.current ? undefined : (positions) => setStored({ signature, graph: target, positions, settled: false }),
+        onStart: () => lab?.metrics.layoutStarted(target.nodes.filter((node) => node.kind === 'item').length),
+        // A layout that takes long is shown while it runs, so that the screen is not left on the old one (or empty)
+        onProgress: (positions) => setStored({ signature, graph: target, positions, settled: false }),
       },
     );
   }, [signature, enabled]);

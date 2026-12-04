@@ -3,6 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { lang, strings } from '../i18n';
+import { lab } from '../labGate';
 import { pagesFor } from '../lib/links';
 import { border, font, fontSize, layout, palette, radius, shadow, spacing } from '../theme';
 import { DotGrid } from './DotGrid';
@@ -80,6 +81,7 @@ export function AboutSheet({ visible, onClose }: { visible: boolean; onClose: ()
             </View>
           </Shadowed>
           <Text style={[styles.version, { color: palette.textSecondary }]}>{`${about.version} ${VERSION}`}</Text>
+          {lab && <lab.LabPanel />}
         </ScrollView>
       </View>
     </Modal>

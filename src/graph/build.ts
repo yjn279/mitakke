@@ -1,6 +1,7 @@
 /** Builds the connection graph from saved items (pure). */
-import { commonSiteName } from '../lib/site';
+import { commonSiteName, siteKeyOf } from '../lib/site';
 import type { Platform } from '../lib/url';
+import type { HubKind } from './hubs';
 
 export type GraphItem = {
   id: string;
@@ -12,7 +13,6 @@ export type GraphItem = {
   savedAt: number;
 };
 
-export type HubKind = 'platform' | 'author' | 'domain';
 
 export type GraphNode =
   | { id: string; kind: 'item'; platform: Platform; itemId: string }
@@ -71,6 +71,23 @@ export function buildGraph(items: GraphItem[]): Graph {
   }
 
   const hubNodes = [...hubs.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  // Two domain hubs of one name (ja.wikipedia.org and en.wikipedia.org are both "Wikipedia") are told apart by what
+  // comes before the registered part of their domain: "Wikipedia (ja)"
+  const named = new Map<string, (GraphNode & { kind: 'hub' })[]>();
+  for (const hub of hubNodes) {
+    if (hub.hubKind !== 'domain') continue;
+    const same = named.get(siteKeyOf(hub.label));
+    if (same) same.push(hub);
+    else named.set(siteKeyOf(hub.label), [hub]);
+  }
+  for (const same of named.values()) {
+    if (same.length < 2) continue;
+    for (const hub of same) {
+      const domain = hub.id.slice('domain:'.length);
+      const front = domain.split('.').slice(0, -2).join('.');
+      hub.label = `${hub.label} (${front === '' ? domain : front})`;
+    }
+  }
   const nodes: GraphNode[] = [
     ...hubNodes,
     ...sorted.map((item): GraphNode => ({ id: `item:${item.id}`, kind: 'item', platform: item.platform, itemId: item.id })),

@@ -6,7 +6,9 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 import type { Item } from '../db';
 import { stickerScale, stickerTilt, STICKER_SIZE } from '../graph/stickers';
 import { strings } from '../i18n';
+import { coverBox } from '../lib/masonry';
 import type { Platform } from '../lib/url';
+import { thumbnailRatio } from '../meta/imageRatio';
 import { thumbnailUri } from '../meta/thumbnails';
 import { border, fontSize, palette, radius, shadow, spacing } from '../theme';
 import { Shadowed } from './Shadowed';
@@ -24,11 +26,11 @@ export type LiveView = { scale: SharedValue<number>; x: SharedValue<number>; y: 
  * Puts its content centred on the layout point (x, y) and tilts it. It follows the live view on the UI thread, so it
  * moves with the dots during a gesture. Below 1:1 it shrinks with the zoom (`stickerScale`) and never grows.
  */
-function Placed({ x, y, tilt, view, children }: { x: number; y: number; tilt: number; view: LiveView; children: ReactNode }) {
+function Placed({ x, y, shift = 0, tilt, view, children }: { x: number; y: number; shift?: number; tilt: number; view: LiveView; children: ReactNode }) {
   const style = useAnimatedStyle(() => ({
     transform: [
       { translateX: x * view.scale.get() + view.x.get() },
-      { translateY: y * view.scale.get() + view.y.get() },
+      { translateY: y * view.scale.get() + view.y.get() + shift },
       { scale: stickerScale(view.scale.get()) },
       { rotate: `${tilt}deg` },
     ],
@@ -53,7 +55,8 @@ export type StickerSpec = {
 
 /**
  * An item as a sticker: its photo with a white border, or a white memo with two lines in the site's colour.
- * The photo is loaded at the sticker's size (`enforceEarlyResizing`), never at full size.
+ * The photo is loaded at the sticker's size (`enforceEarlyResizing`), never at full size. It is laid out to fill the face
+ * (`coverBox`) because it is decoded to fit inside its view, which would otherwise leave the short side soft.
  */
 function Sticker({ spec, view }: { spec: StickerSpec; view: LiveView }) {
   const { item, color, picked } = spec;
@@ -69,7 +72,7 @@ function Sticker({ spec, view }: { spec: StickerSpec; view: LiveView }) {
             {item && item.thumbnail !== '' ? (
               <Image
                 source={{ uri: thumbnailUri(item.thumbnail) }}
-                style={StyleSheet.absoluteFill}
+                style={coverBox(thumbnailRatio(item.thumbnail) ?? 1, STICKER_SIZE - 2 * border.graphSticker)}
                 contentFit="cover"
                 enforceEarlyResizing
                 recyclingKey={item.id}
@@ -94,6 +97,8 @@ export type TagSpec = {
   /** A platform hub is a filled pill with the platform's name; any other hub is a white pill with a dot and its name */
   platform: Platform | null;
   name: string;
+  /** How far down it is moved off its hub, in points on screen */
+  shift: number;
   color: string;
   dimmed: boolean;
   picked: boolean;
@@ -103,7 +108,7 @@ export type TagSpec = {
 function Tag({ spec, view }: { spec: TagSpec; view: LiveView }) {
   const { platform, picked } = spec;
   return (
-    <Placed x={spec.x} y={spec.y} tilt={stickerTilt(spec.id)} view={view}>
+    <Placed x={spec.x} y={spec.y} shift={spec.shift} tilt={stickerTilt(spec.id)} view={view}>
       <View style={{ opacity: spec.dimmed ? DIMMED_OPACITY : 1 }}>
         <Shadowed
           layers={picked ? shadow.picked : shadow.label}

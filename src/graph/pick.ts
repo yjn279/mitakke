@@ -1,5 +1,6 @@
 /** Picks nodes by touch and decides which nodes to emphasise (pure). */
 import type { Graph } from './build';
+import { stickerScale } from './stickers';
 
 export type Target = {
   id: string;
@@ -8,7 +9,7 @@ export type Target = {
   y: number;
   /** Radius on screen, in points */
   radius: number;
-  /** The node shrinks with the zoom below 1:1 (a sticker), so its radius shrinks with it */
+  /** The node is scaled like a sticker (`stickerScale`), so its radius is too */
   shrinks?: boolean;
 };
 
@@ -24,7 +25,7 @@ export function hitTest(targets: Target[], x: number, y: number, view: ViewTrans
   let bestDistance = Infinity;
   for (const target of targets) {
     const distance = Math.hypot(target.x * view.scale + view.x - x, target.y * view.scale + view.y - y);
-    const radius = target.shrinks ? target.radius * Math.min(1, view.scale) : target.radius;
+    const radius = target.shrinks ? target.radius * stickerScale(view.scale) : target.radius;
     if (distance > radius + slop) continue;
     if (distance < bestDistance || (distance === bestDistance && best !== null && target.id < best)) {
       best = target.id;

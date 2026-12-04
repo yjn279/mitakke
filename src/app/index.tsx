@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import Storage from 'expo-sqlite/kv-store';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,13 +10,14 @@ import { AboutSheet } from '../components/AboutSheet';
 import { DotGrid } from '../components/DotGrid';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
-import { ItemColumns } from '../components/ItemColumns';
+import { ItemList } from '../components/ItemList';
 import { Shadowed } from '../components/Shadowed';
 import { SiteFilter } from '../components/SiteFilter';
 import { useGraphLayout } from '../components/useGraphLayout';
 import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
 import { lang, strings } from '../i18n';
+import { lab } from '../labGate';
 import { importInbox } from '../inbox/import';
 import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
@@ -94,6 +95,9 @@ export default function HomeScreen() {
     () => (searchTerm.trim() === '' ? null : new Set(items.map((item) => item.id))),
     [items, searchTerm],
   );
+
+  // The internal (lab) build's panel changes the saved items.
+  useEffect(() => lab?.metrics.onDataChanged(() => setVersion((n) => n + 1)), []);
 
   // Import again every time the app returns to the foreground.
   useEffect(() => {
@@ -313,22 +317,17 @@ export default function HomeScreen() {
             pointerEvents={view === 'graph' ? 'none' : 'auto'}
             accessibilityElementsHidden={view === 'graph'}
             importantForAccessibility={view === 'graph' ? 'no-hide-descendants' : 'auto'}>
-            <ScrollView
-              keyboardDismissMode="on-drag"
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[items.length === 0 && styles.emptyList, { paddingBottom: insets.bottom }]}>
-              {items.length > 0 ? (
-                <ItemColumns
-                  items={items}
-                  now={now}
-                  query={searchTerm}
-                  onOpen={open}
-                  onDelete={remove}
-                />
-              ) : loaded ? (
-                searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState />
-              ) : null}
-            </ScrollView>
+            <ItemList
+              items={items}
+              now={now}
+              query={searchTerm}
+              onOpen={open}
+              onDelete={remove}
+              active={view !== 'graph'}
+              bottomInset={insets.bottom}
+              empty={loaded ? searchTerm.trim() !== '' ? <NoMatches /> : <EmptyState /> : null}
+            />
+            {lab && view === 'list' && <lab.CardsProbe />}
             <LinearGradient
               colors={[palette.paper, `${palette.paper}00`]}
               pointerEvents="none"
@@ -400,6 +399,5 @@ const styles = StyleSheet.create({
   saveLabel: { fontSize: fontSize.sheetButton, fontWeight: '700' },
   fade: { position: 'absolute', top: 0, left: 0, right: 0, height: 20 },
   hidden: { ...StyleSheet.absoluteFill, opacity: 0 },
-  emptyList: { flexGrow: 1 },
   error: { fontSize: fontSize.caption, paddingHorizontal: layout.fieldMargin, paddingBottom: spacing.medium },
 });

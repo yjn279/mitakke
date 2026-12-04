@@ -1,7 +1,7 @@
 import { buildGraph, graphSignature, type Graph, type GraphItem } from './build';
 import { boundsOf, fitToScreen, flingVelocity, MAX_FIT_SCALE, panView, pinchView, stretchToScreen, translateRange } from './fit';
 import { itemFromUrl, seedItems } from './fixtures';
-import { chooseLabels, type LabelCandidate } from './labels';
+import { chooseLabels, placeLabels, type LabelCandidate } from './labels';
 import { layoutGraph, scheduleLayout, startLayout, type Positions } from './layout';
 
 const hubs = (graph: Graph) => graph.nodes.filter((node) => node.kind === 'hub');
@@ -110,6 +110,13 @@ describe('buildGraph', () => {
     const at = (id: string, savedAt: number) => ({ ...itemFromUrl(id, `https://blog.example.com/${id}`), savedAt });
     const graph = buildGraph([at('a', 1), at('b', 2)]);
     expect(graph.nodes.find((n) => n.id === 'domain:blog.example.com')).toMatchObject({ label: 'Example' });
+  });
+
+  it('two domain hubs of one site name are told apart by their subdomain', () => {
+    const wiki = (id: string, host: string) => ({ ...itemFromUrl(id, `https://${host}/wiki/${id}`), site: 'Wikipedia' });
+    const graph = buildGraph([wiki('a', 'ja.wikipedia.org'), wiki('b', 'ja.wikipedia.org'), wiki('c', 'en.wikipedia.org'), wiki('d', 'en.wikipedia.org')]);
+    const names = hubs(graph).filter((n) => n.kind === 'hub' && n.hubKind === 'domain').map((n) => n.kind === 'hub' && n.label);
+    expect(names).toEqual(['Wikipedia (en)', 'Wikipedia (ja)']);
   });
 
   it('there is no domain hub for YouTube or other platforms', () => {
@@ -425,5 +432,13 @@ describe('chooseLabels', () => {
 
   it('shows labels that do not overlap', () => {
     expect(chooseLabels([label('a', 0, 1), label('b', 100, 1)], 390)).toEqual(new Set(['a', 'b']));
+  });
+
+  it('moves an optional label to the first alternative place that is free', () => {
+    const blocked = { left: 0, top: 0, width: 50, height: 12 };
+    const above = { left: 0, top: -20, width: 50, height: 12 };
+    const crowded = { ...label('a', 0, 1), alternatives: () => [blocked, above] };
+    expect(placeLabels([crowded], 390, [blocked]).get('a')).toEqual(above);
+    expect(placeLabels([crowded], 390, [blocked, above]).has('a')).toBe(false);
   });
 });

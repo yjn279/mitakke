@@ -1,9 +1,9 @@
 import { buildGraph } from './build';
-import { boundsOf, fitToScreen, stretchToScreen } from './fit';
+import { fitToScreen, stretchToScreen } from './fit';
 import { seedItems } from './fixtures';
 import { layoutGraph } from './layout';
 import { hitTest, type Target } from './pick';
-import { HUB_TAG_RADIUS, pickHubTags, pickStickers, STICKER_LIMIT, STICKER_SIZE, stickerScale, stickerSize, stickerTilt } from './stickers';
+import { HUB_TAG_RADIUS, pickHubTags, pickStickers, STICKER_BUDGET, STICKER_MIN_SIZE, STICKER_SIZE, stickerScale, stickerSize, stickerTilt, tagSize, type TagPoint } from './stickers';
 
 const size = { width: 393, height: 560 };
 
@@ -18,38 +18,31 @@ function overview(count: number) {
 }
 
 describe('pickStickers', () => {
-  it('the limit is one constant, 60 or less', () => {
-    expect(STICKER_LIMIT).toBeLessThanOrEqual(60);
+  it('the budget is one constant, 80', () => {
+    expect(STICKER_BUDGET).toBe(80);
   });
 
-  it('draws every item as a sticker in the overview of 5 items, and none in the overview of 300', () => {
+  it('draws every item as a sticker in the overview of 5 items', () => {
     const five = overview(5);
     expect(pickStickers(five.items, five.view, size)).toHaveLength(5);
-    const many = overview(300);
-    expect(pickStickers(many.items, many.view, size)).toEqual([]);
   });
 
-  it('never exceeds the limit, whatever the input', () => {
-    for (const count of [0, 1, 5, 44, 60, 61, 120, 300]) {
-      const { items, view } = overview(count);
-      for (const zoom of [0.5, 1, 2, 8]) {
-        const picked = pickStickers(items, { ...view, scale: view.scale * zoom }, size);
-        expect(picked.length).toBeLessThanOrEqual(STICKER_LIMIT);
-      }
-    }
-    const crowded = Array.from({ length: 500 }, (_, i) => ({ id: `i${i}`, x: 0, y: 0 }));
-    expect(pickStickers(crowded, { scale: 1, x: 100, y: 100 }, size)).toEqual([]);
-    expect(pickStickers(crowded, { scale: 1, x: 100, y: 100 }, size, 500)).toHaveLength(500);
-  });
-
-  it('is empty when the items on screen are over the limit, and draws them once zoomed in so that few are on screen', () => {
+  it('chooses the budget of stickers from a crowd, not none', () => {
     const { items, view } = overview(300);
-    expect(pickStickers(items, view, size)).toEqual([]);
-    const focus = items[0]!;
-    const zoomed = { scale: view.scale * 8, x: size.width / 2 - focus.x * view.scale * 8, y: size.height / 2 - focus.y * view.scale * 8 };
-    const picked = pickStickers(items, zoomed, size);
-    expect(picked.length).toBeGreaterThan(0);
-    expect(picked).toContain(focus.id);
+    expect(pickStickers(items, view, size)).toHaveLength(STICKER_BUDGET);
+    const crowded = Array.from({ length: 500 }, (_, i) => ({ id: `i${i}`, x: i * 50, y: 0 }));
+    expect(pickStickers(crowded, { scale: 1, x: 0, y: 100 }, size)).toHaveLength(Math.floor((size.width + STICKER_SIZE / 2) / 50) + 1);
+    expect(pickStickers(crowded, { scale: 1, x: 0, y: 100 }, size, 3)).toHaveLength(3);
+  });
+
+  it('never takes two that overlap, nor one that overlaps an avoided box', () => {
+    const items = [
+      { id: 'a', x: 100, y: 100 },
+      { id: 'b', x: 105, y: 100 },
+    ];
+    expect(pickStickers(items, { scale: 1, x: 0, y: 0 }, size)).toHaveLength(1);
+    const left = { left: 60, top: 60, width: 100, height: 100 };
+    expect(pickStickers(items, { scale: 1, x: 0, y: 0 }, size, 80, [left])).toEqual([]);
   });
 
   it('leaves out the items off screen', () => {
@@ -70,37 +63,41 @@ describe('pickStickers', () => {
     expect(pickStickers([...items].reverse(), view, size)).toEqual(first);
     expect(first).toEqual([...first].sort());
   });
+});
 
-  it('44 items in the overview are all stickers', () => {
-    const { items, view } = overview(44);
-    expect(pickStickers(items, view, size)).toHaveLength(44);
+describe('pickHubTags', () => {
+  const tag = (id: string, x: number, required = false, priority = 1): TagPoint => ({ id, x, y: 100, width: 80, height: 28, required, priority });
+  const view = { scale: 1, x: 0, y: 0 };
+
+  it('takes every required hub on screen, even when they overlap', () => {
+    expect(pickHubTags([tag('a', 100, true), tag('b', 110, true)], view, size).map((t) => t.id)).toEqual(['a', 'b']);
   });
 
-  it('keeps the stickers of the overview of 44 items apart enough to read, and every hub as a tag', () => {
-    const { items, hubs, view, positions } = overview(44);
-    const distances = items.map((a) =>
-      Math.min(...items.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y) * view.scale)),
-    );
-    const sorted = distances.sort((a, b) => a - b);
-    // Stickers are 38 points: most neighbours are about a sticker apart or more
-    expect(sorted[Math.floor(sorted.length * 0.1)]!).toBeGreaterThan(STICKER_SIZE * 0.7);
-    expect(pickHubTags(hubs, view, size)).toHaveLength(hubs.length);
-    expect(boundsOf(positions).maxX).toBeGreaterThan(boundsOf(positions).minX);
+  it('takes optional hubs by priority, and none that overlap or leave the screen', () => {
+    const picked = pickHubTags([tag('low', 110, false, 1), tag('high', 100, false, 9), tag('out', 5, false, 5), tag('far', 300, false, 2)], view, size);
+    expect(picked.map((t) => t.id)).toEqual(['high', 'far']);
   });
 
-  it('draws no hub tags when more hubs than the limit are on screen', () => {
-    const hubs = Array.from({ length: STICKER_LIMIT + 1 }, (_, i) => ({ id: `h${i}`, x: i, y: 0 }));
-    expect(pickHubTags(hubs, { scale: 1, x: 0, y: 0 }, size)).toEqual([]);
+  it('stops at the budget for optional hubs only', () => {
+    const hubs = Array.from({ length: 10 }, (_, i) => tag(`h${i}`, 50 + i * 90, i === 0, 1));
+    expect(pickHubTags(hubs, { scale: 1, x: 0, y: 0 }, { width: 1000, height: 300 }, 3)).toHaveLength(4);
+  });
+
+  it('sizes a tag from its text', () => {
+    expect(tagSize('日本語の名前', false).width).toBeGreaterThan(tagSize('abc', false).width);
+    expect(tagSize('x'.repeat(100), false).width).toBe(170);
+    expect(tagSize('youtube', true).height).toBeGreaterThan(tagSize('youtube', false).height);
   });
 });
 
 describe('sticker size and tilt', () => {
-  it('shrinks with the zoom below 1:1 and never grows', () => {
-    expect(stickerScale(0.5)).toBe(0.5);
+  it('follows the zoom between the smallest and the full size, and never leaves them', () => {
+    expect(stickerScale(0.7)).toBe(0.7);
     expect(stickerScale(1)).toBe(1);
     expect(stickerScale(8)).toBe(1);
     expect(stickerSize(8)).toBe(STICKER_SIZE);
-    expect(stickerSize(0.5)).toBe(STICKER_SIZE / 2);
+    expect(stickerSize(0.01)).toBe(STICKER_MIN_SIZE);
+    expect(stickerSize(0.0001)).toBeGreaterThanOrEqual(22);
   });
 
   it('tilts within 5 degrees, the same for the same id, and not all the same', () => {
@@ -119,12 +116,13 @@ describe('the touch area of a sticker matches the drawn size', () => {
 
   it('a hub tag shrinks the same way', () => {
     const tag: Target = { id: 'h', x: 0, y: 0, radius: HUB_TAG_RADIUS, shrinks: true };
-    expect(hitTest([tag], 100 + HUB_TAG_RADIUS * 0.25, 100, { scale: 0.25, x: 100, y: 100 }, 0)).toBe('h');
-    expect(hitTest([tag], 100 + HUB_TAG_RADIUS * 0.25 + 1, 100, { scale: 0.25, x: 100, y: 100 }, 0)).toBeNull();
+    const small = stickerScale(0.7);
+    expect(hitTest([tag], 100 + HUB_TAG_RADIUS * small - 0.01, 100, { scale: 0.7, x: 100, y: 100 }, 0)).toBe('h');
+    expect(hitTest([tag], 100 + HUB_TAG_RADIUS * small + 1, 100, { scale: 0.7, x: 100, y: 100 }, 0)).toBeNull();
   });
 
   it('is half the drawn edge at every zoom, plus the slop and no more', () => {
-    for (const scale of [0.25, 0.5, 1, 2, 8]) {
+    for (const scale of [0.05, 0.25, 0.5, 0.7, 1, 2, 8]) {
       const view = { scale, x: 100, y: 100 };
       const half = stickerSize(scale) / 2;
       expect(hitTest([sticker], 100 + half, 100, view, 0)).toBe('s');
