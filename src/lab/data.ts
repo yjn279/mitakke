@@ -46,7 +46,7 @@ export async function loadItems(db: SQLiteDatabase, count: number, onProgress: (
   onProgress(count);
 }
 
-/** Removes every item of the lab DB and the pictures the lab wrote. */
+/** Removes every item of `db` (must be the lab DB, never the real one) and the pictures the lab wrote. */
 export async function clearItems(db: SQLiteDatabase): Promise<void> {
   await db.runAsync('DELETE FROM items');
   removeThumbnails();

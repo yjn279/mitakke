@@ -14,7 +14,7 @@ import { ItemList } from '../components/ItemList';
 import { Shadowed } from '../components/Shadowed';
 import { SiteFilter } from '../components/SiteFilter';
 import { useGraphLayout } from '../components/useGraphLayout';
-import { deleteItem, getDb, saveItem, searchItems, type Item } from '../db';
+import { deleteItem, getDb, getRealDb, saveItem, searchItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
 import { lang, strings } from '../i18n';
 import { lab } from '../labGate';
@@ -112,7 +112,7 @@ export default function HomeScreen() {
     (async () => {
       const messages: string[] = [];
       try {
-        const db = await getDb();
+        const db = await getRealDb();
         const report = await importInbox(db);
         messages.push(...report.failures.map(strings.importFailed));
         await seedSamples(db);
