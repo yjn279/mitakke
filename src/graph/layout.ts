@@ -103,15 +103,16 @@ export function startLayout(graph: Graph, previous?: Positions, table: HubTable 
     slot[i] = best >= 0 ? members[best]++ : loose++;
   });
 
-  const hasPrevious = previous !== undefined && previous.size > 0;
   const x = new Float64Array(count);
   const y = new Float64Array(count);
   const carried = new Uint8Array(count);
-  if (hasPrevious) {
+  let hasPrevious = false;
+  if (previous) {
     nodes.forEach((node, i) => {
       const old = previous.get(node.id);
       if (!old) return;
       carried[i] = 1;
+      hasPrevious = true;
       x[i] = old.x;
       y[i] = old.y;
     });
@@ -404,11 +405,13 @@ export function scheduleLayout(
 ): () => void {
   let run: LayoutRun | undefined;
   let timer: ReturnType<typeof setTimeout>;
+  // A first layout is shown at once; a later one only when it takes longer than `previewMs`
   let lastShown = -Infinity;
   const advance = () => {
     if (!run) {
       onStart?.();
       run = startLayout(graph, previous);
+      if (previous) lastShown = performance.now();
     }
     if (run.step(sliceMs)) {
       onDone(run.positions());
