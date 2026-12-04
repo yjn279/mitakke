@@ -258,7 +258,9 @@ export function startLayout(graph: Graph, previous?: Positions, table: HubTable 
     stats: () => ({ hubTicks: hubTicksDone, clearPasses: clearPassesDone }),
     positions() {
       if (phase === 'hubs') place();
-      return new Map(nodes.map((node, i) => [node.id, { x: x[i], y: y[i] }]));
+      const result: Positions = new Map();
+      nodes.forEach((node, i) => result.set(node.id, { x: x[i], y: y[i] }));
+      return result;
     },
   };
 }
