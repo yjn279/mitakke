@@ -40,11 +40,16 @@ export function itemSpacing(points: { x: number; y: number }[]): number {
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
-  for (const { x, y } of points) {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
+  const xs = new Float64Array(points.length);
+  const ys = new Float64Array(points.length);
+  for (let i = 0; i < points.length; i++) {
+    const { x, y } = points[i]!;
+    xs[i] = x;
+    ys[i] = y;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
   }
   // Cells an eighth as wide as the typical gap if the points were spread evenly, so that gathered items do not crowd a cell; the nearest neighbour is searched ring by ring
   const count = points.length;
@@ -56,15 +61,17 @@ export function itemSpacing(points: { x: number; y: number }[]): number {
   const col = new Int32Array(count);
   const row = new Int32Array(count);
   for (let i = 0; i < count; i++) {
-    col[i] = Math.floor((points[i]!.x - minX) / cell);
-    row[i] = Math.floor((points[i]!.y - minY) / cell);
+    col[i] = ((xs[i]! - minX) / cell) | 0;
+    row[i] = ((ys[i]! - minY) / cell) | 0;
     const c = row[i]! * cols + col[i]!;
     next[i] = head[c]!;
     head[c] = i;
   }
-  const gaps: number[] = [];
+  const gaps = new Float64Array(count);
+  let found = 0;
   for (let i = 0; i < count; i++) {
-    const p = points[i]!;
+    const px = xs[i]!;
+    const py = ys[i]!;
     let best = Infinity;
     // Rings of cells around the point, nearest first, until nothing in a farther ring can be closer
     for (let ring = 0; ring <= MAX_RING && best > ((ring - 1) * cell) ** 2; ring++) {
@@ -75,17 +82,18 @@ export function itemSpacing(points: { x: number; y: number }[]): number {
           if (c < 0 || c >= cols) continue;
           for (let j = head[r * cols + c]!; j >= 0; j = next[j]!) {
             if (j === i) continue;
-            const dx = p.x - points[j]!.x;
-            const dy = p.y - points[j]!.y;
-            best = Math.min(best, dx * dx + dy * dy);
+            const dx = px - xs[j]!;
+            const dy = py - ys[j]!;
+            const d = dx * dx + dy * dy;
+            if (d < best) best = d;
           }
         }
       }
     }
-    if (best !== Infinity) gaps.push(Math.sqrt(best));
+    if (best !== Infinity) gaps[found++] = Math.sqrt(best);
   }
-  if (gaps.length === 0) return Infinity;
-  return gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)]!;
+  if (found === 0) return Infinity;
+  return gaps.subarray(0, found).sort()[Math.floor(found / 2)]!;
 }
 
 /** The number of lines that touch the screen, per 10,000 square points of it */

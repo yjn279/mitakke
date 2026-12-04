@@ -72,15 +72,24 @@ export function levelOfDetail({
 }: DetailInput): Detail {
   const hubScale = hubDotScale(hubSpacing * view.scale);
   const hubs = graph.nodes.filter((node) => node.kind === 'hub');
-  const items = graph.nodes.filter((node) => node.kind === 'item').map((node) => ({ id: node.id, ...positions.get(node.id)! }));
+  const items: { id: string; x: number; y: number }[] = [];
+  for (const node of graph.nodes) {
+    if (node.kind !== 'item') continue;
+    const at = positions.get(node.id)!;
+    items.push({ id: node.id, x: at.x, y: at.y });
+  }
 
   const tags = pickHubTags(
     hubs.map((hub) => {
       const spec = specOf(HUB_TABLE, hub.hubKind);
+      const at = positions.get(hub.id)!;
+      const { width, height } = tagSize(nameOf(hub), spec.byPlatform);
       return {
         id: hub.id,
-        ...positions.get(hub.id)!,
-        ...tagSize(nameOf(hub), spec.byPlatform),
+        x: at.x,
+        y: at.y,
+        width,
+        height,
         required: spec.required,
         priority: labelPriority(spec, hub.degree),
       };

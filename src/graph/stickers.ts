@@ -32,10 +32,14 @@ export function stickerScale(zoom: number): number {
 /** The edge of a sticker on screen at `zoom` */
 export const stickerSize = (zoom: number): number => STICKER_SIZE * stickerScale(zoom);
 
+/** FNV-1a. The product with 16777619 (2^24 + 403) is written out: `Math.imul` is slow where it is emulated (the test runtime) */
 function hashOf(id: string): number {
   let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return h >>> 0;
+  for (let i = 0; i < id.length; i++) {
+    const x = h ^ id.charCodeAt(i);
+    h = ((x << 24) + x * 403) >>> 0;
+  }
+  return h;
 }
 
 /** A tilt in [-5, 5] degrees that is always the same for the same id */
@@ -61,38 +65,66 @@ export function stickerBox(point: Point, view: ViewTransform): Box {
  */
 export function pickStickers(items: Point[], view: ViewTransform, size: Size, budget: number = STICKER_BUDGET, avoid: Box[] = []): string[] {
   const reach = (stickerSize(view.scale) * TILTED) / 2;
-  const candidates = items
-    .filter((p) => {
-      const x = p.x * view.scale + view.x;
-      const y = p.y * view.scale + view.y;
-      return x >= -reach && x <= size.width + reach && y >= -reach && y <= size.height + reach;
-    })
-    .map((p) => ({ p, order: hashOf(p.id) }))
-    .sort((a, b) => a.order - b.order || compare(a.p.id, b.p.id));
-  // Boxes are kept in a grid of cells so that a candidate meets only the boxes near it, not every tag and label
+  const candidates: { p: Point; order: number }[] = [];
+  for (const p of items) {
+    const x = p.x * view.scale + view.x;
+    const y = p.y * view.scale + view.y;
+    if (x >= -reach && x <= size.width + reach && y >= -reach && y <= size.height + reach) candidates.push({ p, order: hashOf(p.id) });
+  }
+  candidates.sort((a, b) => a.order - b.order || compare(a.p.id, b.p.id));
+  // Boxes are kept in a grid of cells over the screen (those off it count in the cell at the edge), so that a candidate
+  // meets only the boxes near it, not every tag and label
   const CELL = 64;
-  const cells = new Map<number, Box[]>();
-  const each = (box: Box, visit: (key: number) => boolean): boolean => {
-    const x1 = Math.floor((box.left + box.width) / CELL);
-    const y1 = Math.floor((box.top + box.height) / CELL);
-    for (let cx = Math.floor(box.left / CELL); cx <= x1; cx++) for (let cy = Math.floor(box.top / CELL); cy <= y1; cy++) if (visit(cx * 100003 + cy)) return true;
-    return false;
+  const cols = Math.max(1, Math.ceil(size.width / CELL));
+  const rows = Math.max(1, Math.ceil(size.height / CELL));
+  // (Math functions are slow where they are emulated, as in the test runtime, so the bounds are compared by hand)
+  const col = (x: number) => (x <= 0 ? 0 : x >= size.width ? cols - 1 : (x / CELL) | 0);
+  const row = (y: number) => (y <= 0 ? 0 : y >= size.height ? rows - 1 : (y / CELL) | 0);
+  const head = new Int32Array(cols * rows).fill(-1);
+  // A box is stored once per cell it touches: its edges, and the next entry of that cell
+  const lefts: number[] = [];
+  const tops: number[] = [];
+  const rights: number[] = [];
+  const bottoms: number[] = [];
+  const next: number[] = [];
+  const add = (left: number, top: number, right: number, bottom: number) => {
+    const y1 = row(bottom);
+    const x1 = col(right);
+    for (let r = row(top); r <= y1; r++) {
+      for (let c = col(left); c <= x1; c++) {
+        next.push(head[r * cols + c]!);
+        head[r * cols + c] = lefts.length;
+        lefts.push(left);
+        tops.push(top);
+        rights.push(right);
+        bottoms.push(bottom);
+      }
+    }
   };
-  const add = (box: Box) =>
-    each(box, (key) => {
-      const list = cells.get(key);
-      if (list) list.push(box);
-      else cells.set(key, [box]);
-      return false;
-    });
-  const blocked = (box: Box) => each(box, (key) => cells.get(key)?.some((other) => overlaps(box, other, 0)) ?? false);
-  for (const box of avoid) add(box);
+  for (const box of avoid) add(box.left, box.top, box.left + box.width, box.top + box.height);
+  const edge = stickerSize(view.scale) * TILTED;
   const taken: string[] = [];
   for (const { p } of candidates) {
     if (taken.length >= budget) break;
-    const box = stickerBox(p, view);
-    if (blocked(box)) continue;
-    add(box);
+    const left = p.x * view.scale + view.x - edge / 2;
+    const top = p.y * view.scale + view.y - edge / 2;
+    const right = left + edge;
+    const bottom = top + edge;
+    const y1 = row(bottom);
+    const x1 = col(right);
+    let blocked = false;
+    for (let r = row(top); r <= y1 && !blocked; r++) {
+      for (let c = col(left); c <= x1 && !blocked; c++) {
+        for (let e = head[r * cols + c]!; e >= 0; e = next[e]!) {
+          if (left < rights[e]! && lefts[e]! < right && top < bottoms[e]! && tops[e]! < bottom) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+    }
+    if (blocked) continue;
+    add(left, top, right, bottom);
     taken.push(p.id);
   }
   return taken.sort(compare);
@@ -115,7 +147,11 @@ export type TagPlacement = Box & { id: string; shift: number };
 export function tagSize(text: string, byPlatform: boolean): { width: number; height: number } {
   const font = byPlatform ? 17 : 13.5;
   let em = 0;
-  for (const char of text) em += (char.codePointAt(0) ?? 0) > 0x2e7f ? 1 : 0.6;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.codePointAt(i)!;
+    em += code > 0x2e7f ? 1 : 0.6;
+    if (code > 0xffff) i++;
+  }
   return byPlatform
     ? { width: 40 + em * font, height: font + 18 }
     : { width: Math.min(170, 36 + em * font), height: font + 14 };
