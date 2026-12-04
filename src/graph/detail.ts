@@ -3,7 +3,7 @@ import type { Graph } from './build';
 import { dotDiameter, hubDotDiameter, hubDotScale, lineDensity, lineOpacity } from './dots';
 import type { Size } from './fit';
 import { HUB_TABLE, hubDiameter, labelPriority, specOf } from './hubs';
-import { chooseLabels, type Box, type LabelCandidate } from './labels';
+import { placeLabels, type Box, type LabelCandidate } from './labels';
 import type { Positions } from './layout';
 import type { ViewTransform } from './pick';
 import { pickHubTags, pickStickers, stickerBox, tagSize, type TagPlacement } from './stickers';
@@ -18,8 +18,8 @@ export type Detail = {
   stickers: string[];
   /** Hub node ids drawn as tags, with their boxes */
   tags: TagPlacement[];
-  /** Hub node ids that get a label under their dot, with the label's box */
-  labels: LabelCandidate[];
+  /** Hub node ids that get a label, with the label's box on screen and where it sits relative to its hub's dot */
+  labels: (Box & { id: string; dx: number; dy: number })[];
   /** Diameter of an item's dot, in points on screen */
   dotDiameter: number;
   /** Opacity of the lines */
@@ -73,6 +73,7 @@ export function levelOfDetail({ graph, positions, spacing, hubSpacing = Infinity
   const obstacles: Box[] = [...tags, ...stickers.map((id) => stickerBox({ id, ...positions.get(id)! }, view))];
 
   const candidates: LabelCandidate[] = [];
+  const anchors = new Map<string, { x: number; y: number }>();
   for (const hub of hubs) {
     if (tagged.has(hub.id) || skipLabel?.(hub.id)) continue;
     const at = positions.get(hub.id)!;
@@ -81,22 +82,24 @@ export function levelOfDetail({ graph, positions, spacing, hubSpacing = Infinity
     if (x < 0 || x > size.width || y < 0 || y > size.height) continue;
     const spec = specOf(HUB_TABLE, hub.hubKind);
     const { width, height } = measure(hub);
+    const reach = hubDotDiameter(hubDiameter(spec, hub.degree), hubScale) / 2 + LABEL_GAP;
+    // Under the dot first; when that place is taken: above it, then to its right, then to its left
+    const boxAt = (left: number, top: number): Box => ({ left, top, width, height });
     candidates.push({
       id: hub.id,
-      left: x - width / 2,
-      top: y + hubDotDiameter(hubDiameter(spec, hub.degree), hubScale) / 2 + LABEL_GAP,
-      width,
-      height,
+      ...boxAt(x - width / 2, y + reach),
       required: spec.required,
       priority: labelPriority(spec, hub.degree),
+      alternatives: [boxAt(x - width / 2, y - reach - height), boxAt(x + reach, y - height / 2), boxAt(x - reach - width, y - height / 2)],
     });
+    anchors.set(hub.id, { x, y });
   }
-  const shown = chooseLabels(candidates, size.width, obstacles, size.width * size.height * LABEL_AREA_SHARE);
+  const shown = placeLabels(candidates, size.width, obstacles, size.width * size.height * LABEL_AREA_SHARE);
 
   return {
     stickers,
     tags,
-    labels: candidates.filter((candidate) => shown.has(candidate.id)),
+    labels: [...shown].map(([id, box]) => ({ id, ...box, dx: box.left - anchors.get(id)!.x, dy: box.top - anchors.get(id)!.y })),
     dotDiameter: dotDiameter(spacing * view.scale),
     lineOpacity: lineOpacity(lineDensity(graph, positions, view, size)),
     hubScale,

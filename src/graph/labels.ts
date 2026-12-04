@@ -9,6 +9,8 @@ export type LabelCandidate = Box & {
   required: boolean;
   /** Larger comes first among the optional ones (the number of connected items) */
   priority: number;
+  /** Other places the label may take when its own box does not fit, in order of preference */
+  alternatives?: Box[];
 };
 
 const GAP = 3;
@@ -18,32 +20,43 @@ export const overlaps = (a: Box, b: Box, gap: number = GAP) =>
   a.left < b.left + b.width + gap && b.left < a.left + a.width + gap && a.top < b.top + b.height + gap && b.top < a.top + a.height + gap;
 
 /**
- * The ids to show: every required label, then optional ones by priority while they fit without overlapping
- * each other or an `obstacle` (a sticker, a tag), inside the screen's width when `viewportWidth` is given, and
- * while the labels together cover no more than `maxArea` (square points).
+ * The labels to show, each with the box it takes: every required label at its own box, then optional ones by priority
+ * at the first of their places (their own box, then the alternatives) that fits without overlapping each other or an
+ * `obstacle` (a sticker, a tag), inside the screen's width when `viewportWidth` is given, and while the labels together
+ * cover no more than `maxArea` (square points).
  */
-export function chooseLabels(
+export function placeLabels(
   candidates: LabelCandidate[],
   viewportWidth: number | null,
   obstacles: Box[] = [],
   maxArea: number = Infinity,
-): Set<string> {
+): Map<string, Box> {
   const ordered = [...candidates].sort(
     (a, b) => Number(b.required) - Number(a.required) || b.priority - a.priority || (a.id < b.id ? -1 : 1),
   );
-  const shown: LabelCandidate[] = [];
+  const shown = new Map<string, Box>();
   let area = 0;
   for (const candidate of ordered) {
-    const inside = viewportWidth === null || (candidate.left >= 0 && candidate.left + candidate.width <= viewportWidth);
-    const room =
-      inside &&
-      area + candidate.width * candidate.height <= maxArea &&
-      !shown.some((other) => overlaps(candidate, other)) &&
-      !obstacles.some((other) => overlaps(candidate, other, 0));
-    if (candidate.required || room) {
-      shown.push(candidate);
-      area += candidate.width * candidate.height;
+    const size = candidate.width * candidate.height;
+    if (candidate.required) {
+      shown.set(candidate.id, candidate);
+      area += size;
+      continue;
+    }
+    if (area + size > maxArea) continue;
+    const place = [candidate, ...(candidate.alternatives ?? [])].find(
+      (box) =>
+        (viewportWidth === null || (box.left >= 0 && box.left + box.width <= viewportWidth)) &&
+        ![...shown.values()].some((other) => overlaps(box, other)) &&
+        !obstacles.some((other) => overlaps(box, other, 0)),
+    );
+    if (place) {
+      shown.set(candidate.id, place);
+      area += size;
     }
   }
-  return new Set(shown.map((candidate) => candidate.id));
+  return shown;
 }
+
+/** The ids of the labels `placeLabels` shows */
+export const chooseLabels = (...args: Parameters<typeof placeLabels>): Set<string> => new Set(placeLabels(...args).keys());

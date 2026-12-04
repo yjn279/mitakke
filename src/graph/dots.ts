@@ -102,3 +102,11 @@ export function lineDensity(graph: Graph, positions: Positions, view: ViewTransf
   }
   return (count / Math.max(size.width * size.height, 1)) * 10000;
 }
+
+/** The dot sprite is a square of this many pixels with a disc of `SPRITE_DISC` pixels in its middle, leaving room for the soft edge */
+export const SPRITE_SIZE = 32;
+export const SPRITE_DISC = 30;
+export const SPRITE_CENTER = SPRITE_SIZE / 2;
+
+/** The scale that makes the sprite's disc `diameter` wide (in the units the sprite is drawn in) */
+export const spriteScale = (diameter: number): number => diameter / SPRITE_DISC;

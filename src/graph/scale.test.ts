@@ -1,9 +1,9 @@
 import { buildGraph } from './build';
-import { hubDotDiameter, hubDotScale, itemSpacing } from './dots';
+import { hubDotDiameter, hubDotScale, itemSpacing, SPRITE_DISC, spriteScale } from './dots';
 import { levelOfDetail } from './detail';
 import { fitToScreen, stretchToScreen, type Size } from './fit';
 import { labItems } from './fixtures';
-import { layoutGraph } from './layout';
+import { layoutGraph, startLayout } from './layout';
 import { pickHubTags, pickStickers } from './stickers';
 
 const SCREEN: Size = { width: 390, height: 700 };
@@ -16,6 +16,23 @@ describe('hub dots in a crowd', () => {
     expect(hubDotDiameter(11, 1)).toBe(11);
     expect(hubDotDiameter(11, 0.1)).toBe(2);
     expect(hubDotDiameter(11, 0.5)).toBe(5.5);
+  });
+});
+
+describe('dot sprites', () => {
+  it('scale the sprite disc to the wanted diameter', () => {
+    expect(spriteScale(SPRITE_DISC)).toBe(1);
+    expect(spriteScale(6)).toBeCloseTo(6 / SPRITE_DISC);
+  });
+});
+
+describe('a layout whose earlier positions share no node with it', () => {
+  it('is computed as a first layout: the hubs are placed first', () => {
+    const graph = buildGraph(labItems(100));
+    const stranger = new Map([['nobody', { x: 0, y: 0 }]]);
+    const run = startLayout(graph, stranger);
+    run.step(Infinity);
+    expect(run.stats().hubTicks).toBeGreaterThan(0);
   });
 });
 

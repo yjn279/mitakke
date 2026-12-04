@@ -1,7 +1,7 @@
 import { buildGraph, graphSignature, type Graph, type GraphItem } from './build';
 import { boundsOf, fitToScreen, flingVelocity, MAX_FIT_SCALE, panView, pinchView, stretchToScreen, translateRange } from './fit';
 import { itemFromUrl, seedItems } from './fixtures';
-import { chooseLabels, type LabelCandidate } from './labels';
+import { chooseLabels, placeLabels, type LabelCandidate } from './labels';
 import { layoutGraph, scheduleLayout, startLayout, type Positions } from './layout';
 
 const hubs = (graph: Graph) => graph.nodes.filter((node) => node.kind === 'hub');
@@ -425,5 +425,13 @@ describe('chooseLabels', () => {
 
   it('shows labels that do not overlap', () => {
     expect(chooseLabels([label('a', 0, 1), label('b', 100, 1)], 390)).toEqual(new Set(['a', 'b']));
+  });
+
+  it('moves an optional label to the first alternative place that is free', () => {
+    const blocked = { left: 0, top: 0, width: 50, height: 12 };
+    const above = { left: 0, top: -20, width: 50, height: 12 };
+    const crowded = { ...label('a', 0, 1), alternatives: [blocked, above] };
+    expect(placeLabels([crowded], 390, [blocked]).get('a')).toEqual(above);
+    expect(placeLabels([crowded], 390, [blocked, above]).has('a')).toBe(false);
   });
 });

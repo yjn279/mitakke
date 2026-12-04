@@ -1,16 +1,19 @@
 import {
+  BlendMode,
   Canvas,
+  FilterMode,
   Group,
   Paragraph,
   PaintStyle,
+  MipmapMode,
   Picture,
   PointMode,
   RoundedRect,
   Skia,
-  StrokeCap,
   TextAlign,
   createPicture,
   vec,
+  type SkImage,
   type SkParagraph,
   type SkPoint,
 } from '@shopify/react-native-skia';
@@ -49,8 +52,8 @@ import {
   type Fit,
   type Size,
 } from '../graph/fit';
-import { levelOfDetail, LABEL_GAP, type Detail } from '../graph/detail';
-import { DOT_MAX, hubDotDiameter, itemSpacing } from '../graph/dots';
+import { levelOfDetail, type Detail } from '../graph/detail';
+import { DOT_MAX, hubDotDiameter, itemSpacing, SPRITE_CENTER, SPRITE_DISC, SPRITE_SIZE, spriteScale } from '../graph/dots';
 import { HUB_TABLE, hubDiameter, specOf } from '../graph/hubs';
 import { emphasiseHub, emphasiseItems, hitTest, itemNodeId, type Target } from '../graph/pick';
 import { HUB_TAG_RADIUS, STICKER_SIZE } from '../graph/stickers';
@@ -75,7 +78,9 @@ const TOUCH_SLOP = 14;
 const DIMMED = 0.14;
 const LABEL_FONT_SIZE = 12;
 const LABEL_MAX_WIDTH = 150;
-const LABEL_PAD = 3;
+/** Space between a label's text and the edge of its chip, in points */
+const CHIP_PAD_X = 8;
+const CHIP_PAD_Y = 3;
 const FADE_MS = 200;
 const DECELERATION = 0.996;
 
@@ -83,7 +88,7 @@ const NO_BOUNDS: Bounds = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
 
 type Hub = Extract<Graph['nodes'][number], { kind: 'hub' }>;
 type ViewState = { scale: number; x: number; y: number };
-type Label = { id: string; paragraph: SkParagraph; width: number; height: number; x: number; y: number; offset: number };
+type Label = { id: string; paragraph: SkParagraph; width: number; height: number; x: number; y: number; dx: number; dy: number };
 type DotGroup = { key: string; color: string; diameter: number; opacity: number; points: SkPoint[] };
 
 const dismissKeyboard = () => Keyboard.dismiss();
@@ -91,6 +96,22 @@ const dismissKeyboard = () => Keyboard.dismiss();
 const specOfHub = (hub: Hub) => specOf(HUB_TABLE, hub.hubKind);
 const diameterOfHub = (hub: Hub) => hubDiameter(specOfHub(hub), hub.degree);
 const nameOfHub = (hub: Hub) => (specOfHub(hub).byPlatform ? strings.platform[hub.platform] : hub.label);
+
+/** A white disc, to be tinted and scaled as a dot. A sprite is cheaper to draw in bulk than a stroked point. */
+let discSprite: SkImage | undefined;
+function disc(): SkImage {
+  if (!discSprite) {
+    const surface = Skia.Surface.Make(SPRITE_SIZE, SPRITE_SIZE);
+    if (!surface) throw new Error('Could not make the surface for the dot sprite');
+    const paint = Skia.Paint();
+    paint.setAntiAlias(true);
+    paint.setColor(Skia.Color('#FFFFFF'));
+    surface.getCanvas().drawCircle(SPRITE_CENTER, SPRITE_CENTER, SPRITE_DISC / 2, paint);
+    surface.flush();
+    discSprite = surface.makeImageSnapshot();
+  }
+  return discSprite;
+}
 
 /**
  * The scene (lines, halos, dots) as one recorded picture in layout coordinates. It is drawn under the live view's matrix,
@@ -107,56 +128,64 @@ function recordScene(
 ): ReturnType<typeof createPicture> {
   const pad = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY, 1);
   const rect = Skia.XYWHRect(bounds.minX - pad, bounds.minY - pad, bounds.maxX - bounds.minX + 2 * pad, bounds.maxY - bounds.minY + 2 * pad);
-  const paint = (color: string, opacity: number, width: number) => {
+  const lineStyle = (color: string, opacity: number) => {
     const result = Skia.Paint();
     result.setAntiAlias(true);
     result.setStyle(PaintStyle.Stroke);
-    result.setStrokeCap(StrokeCap.Round);
     result.setColor(Skia.Color(color));
     result.setAlphaf(opacity);
     // A width of 0 is a hairline: one device pixel at any zoom, so lines keep their look under the matrix
-    result.setStrokeWidth(width);
+    result.setStrokeWidth(0);
     return result;
   };
+  const sprite = disc();
+  const source = Skia.XYWHRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  const sampling = { filter: FilterMode.Linear, mipmap: MipmapMode.Linear };
+  const drawDots = (canvas: Parameters<Parameters<typeof createPicture>[0]>[0], group: DotGroup) => {
+    const scale = spriteScale(group.diameter / atScale);
+    const color = Skia.Color(group.color);
+    color[3] = group.opacity;
+    const places = group.points.map((point) => Skia.RSXform(scale, 0, point.x - scale * SPRITE_CENTER, point.y - scale * SPRITE_CENTER));
+    canvas.drawAtlas(
+      sprite,
+      places.map(() => source),
+      places,
+      Skia.Paint(),
+      BlendMode.Modulate,
+      places.map(() => color),
+      sampling,
+    );
+  };
   return createPicture((canvas) => {
-    if (lines.faint.length > 0) canvas.drawPoints(PointMode.Lines, lines.faint, paint(lineColor, lineOpacity.faint, 0));
-    if (lines.strong.length > 0) canvas.drawPoints(PointMode.Lines, lines.strong, paint(lineColor, lineOpacity.strong, 0));
-    for (const group of dotGroups) canvas.drawPoints(PointMode.Points, group.points, paint(group.color, group.opacity, group.diameter / atScale));
+    if (lines.faint.length > 0) canvas.drawPoints(PointMode.Lines, lines.faint, lineStyle(lineColor, lineOpacity.faint));
+    if (lines.strong.length > 0) canvas.drawPoints(PointMode.Lines, lines.strong, lineStyle(lineColor, lineOpacity.strong));
+    for (const group of dotGroups) drawDots(canvas, group);
   }, rect);
 }
 
-/** A label under its hub. It follows the live view, so it moves with the dots during a gesture. */
+/** A hub's name in a chip (white, with a border), so it reads over lines and dots. It follows the live view. */
 function LabelView({
   label,
-  backdrop,
   scale,
   x,
   y,
 }: {
   label: Label;
-  backdrop: string;
   scale: SharedValue<number>;
   x: SharedValue<number>;
   y: SharedValue<number>;
 }) {
-  const { x: at, y: below, offset } = label;
+  const { x: at, y: below, dx, dy, width, height } = label;
   const transform = useDerivedValue(() => [
-    { translateX: at * scale.get() + x.get() - LABEL_MAX_WIDTH / 2 },
-    { translateY: below * scale.get() + y.get() + offset },
+    { translateX: at * scale.get() + x.get() + dx },
+    { translateY: below * scale.get() + y.get() + dy },
   ]);
+  const radius = height / 2;
   return (
     <Group transform={transform}>
-      {/* Edges run under the label, so the text gets a backdrop in the screen's colour */}
-      <RoundedRect
-        x={(LABEL_MAX_WIDTH - label.width) / 2 - LABEL_PAD}
-        y={-LABEL_PAD / 2}
-        width={label.width + LABEL_PAD * 2}
-        height={label.height + LABEL_PAD}
-        r={4}
-        color={backdrop}
-        opacity={0.85}
-      />
-      <Paragraph paragraph={label.paragraph} x={0} y={0} width={LABEL_MAX_WIDTH} />
+      <RoundedRect x={0.5} y={0.5} width={width - 1} height={height - 1} r={radius} color={palette.paper} />
+      <RoundedRect x={0.5} y={0.5} width={width - 1} height={height - 1} r={radius} color={palette.muted} style="stroke" strokeWidth={1} />
+      <Paragraph paragraph={label.paragraph} x={(width - LABEL_MAX_WIDTH) / 2} y={CHIP_PAD_Y} width={LABEL_MAX_WIDTH} />
     </Group>
   );
 }
@@ -259,7 +288,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
     };
     for (const node of laid.graph.nodes) {
       if (node.kind !== 'hub') continue;
-      result.set(node.id, make(nameOfHub(node), specOfHub(node).byPlatform ? palette.text : palette.textSecondary, specOfHub(node).byPlatform ? 600 : 400));
+      result.set(node.id, make(nameOfHub(node), palette.text, specOfHub(node).byPlatform ? 600 : 400));
     }
     return result;
   }, [laid.graph, isSettled]);
@@ -289,7 +318,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       nameOf: nameOfHub,
       measure: (hub) => {
         const paragraph = paragraphs.get(hub.id)!;
-        return { width: paragraph.getLongestLine(), height: paragraph.getHeight() };
+        return { width: paragraph.getLongestLine() + 2 * CHIP_PAD_X, height: paragraph.getHeight() + 2 * CHIP_PAD_Y };
       },
     });
   }, [isSettled, laid.graph, positions, spacing, hubSpacing, settledView, size, paragraphs]);
@@ -461,7 +490,6 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
       detail.labels
         .filter((label) => !isDimmed(label.id))
         .map((label) => {
-          const node = nodeById.get(label.id) as Hub;
           const at = positions.get(label.id)!;
           return {
             id: label.id,
@@ -470,10 +498,11 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
             height: label.height,
             x: at.x,
             y: at.y,
-            offset: hubDot(node) / 2 + LABEL_GAP,
+            dx: label.dx,
+            dy: label.dy,
           };
         }),
-    [detail.labels, isDimmed, nodeById, positions, paragraphs, hubDot],
+    [detail.labels, isDimmed, positions, paragraphs],
   );
 
   const stickers = useMemo<StickerSpec[]>(
@@ -531,7 +560,7 @@ function ReadyGraph({ laid, size, items, matched, query, onOpen }: ReadyProps) {
               <Picture picture={scenePicture} />
             </Group>
             {labels.map((label) => (
-              <LabelView key={label.id} label={label} backdrop={palette.paper} scale={scale} x={tx} y={ty} />
+              <LabelView key={label.id} label={label} scale={scale} x={tx} y={ty} />
             ))}
           </Canvas>
           <GraphStickers stickers={stickers} tags={tags} view={liveView} />
