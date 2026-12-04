@@ -34,8 +34,9 @@ export function sliderRange(items: readonly TaggedItem[], now: number): SliderRa
 /** Whether there is more than one day to choose from */
 export const canSlide = (range: SliderRange | null): range is SliderRange => range !== null && range.days >= 1;
 
-/** The nearest day (0 at the left end) for a position from 0 to 1 along the track */
+/** The nearest day (0 at the left end) for a position from 0 to 1 along the track. A worklet: the slider's gesture calls it on the UI thread. */
 export function dayOfFraction(range: SliderRange, fraction: number): number {
+  'worklet';
   return Math.min(range.days, Math.max(0, Math.round(fraction * range.days)));
 }
 

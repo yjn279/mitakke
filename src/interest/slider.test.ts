@@ -51,3 +51,10 @@ describe('asOfOfDay', () => {
     expect(asOfOfDay(range, range.days)).toBe(Infinity);
   });
 });
+
+describe('functions the slider calls on the UI thread', () => {
+  // A plain function called from a gesture callback throws on the UI thread and aborts the app. Only a worklet can be called there.
+  it('dayOfFraction is a worklet', () => {
+    expect((dayOfFraction as unknown as { __workletHash?: number }).__workletHash).toEqual(expect.any(Number));
+  });
+});
