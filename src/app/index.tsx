@@ -11,17 +11,21 @@ import { AboutSheet } from '../components/AboutSheet';
 import { DotGrid } from '../components/DotGrid';
 import { EmptyState, NoMatches } from '../components/EmptyState';
 import { GraphView } from '../components/GraphView';
+import { InterestView } from '../components/InterestView';
 import { ItemList } from '../components/ItemList';
 import { Shadowed } from '../components/Shadowed';
 import { SiteFilter } from '../components/SiteFilter';
 import { useGraphLayout } from '../components/useGraphLayout';
-import { deleteItem, getDb, getRealDb, saveItem, searchItems, type Item } from '../db';
+import { deleteItem, getDb, getRealDb, saveItem, searchItems, taggedItems, type Item } from '../db';
 import { buildGraph } from '../graph/build';
 import { lang, strings } from '../i18n';
+import type { TaggedItem } from '../interest/circles';
+import { connectionsView } from '../interest/view';
 import { lab } from '../labGate';
 import { importInbox } from '../inbox/import';
 import { loadRatios } from '../meta/imageRatio';
 import { fetchPending } from '../meta/run';
+import { getModelAvailability, type ModelState } from '../tagging/model';
 import { createTagQueue, type TagQueue } from '../tagging/queue';
 import { urlFromInput } from '../lib/url';
 import { listErrors, replaceErrors, type ErrorSource, type ErrorState } from '../lib/errors';
@@ -75,7 +79,17 @@ export default function HomeScreen() {
   const [view, setView] = useState<'list' | 'graph'>('list');
   // The layout belongs to the screen so that it survives switching views and is not recomputed on return.
   const graph = useMemo(() => buildGraph(allItems), [allItems]);
-  const laid = useGraphLayout(graph, view === 'graph' && allItems.length > 0);
+  // What the device's model can do now; the interest map only where it is available. Checked at launch and on every return to the foreground.
+  const [modelState, setModelState] = useState<ModelState | null>(null);
+  const mapShown = connectionsView(modelState) === 'map';
+  const laid = useGraphLayout(graph, view === 'graph' && !mapShown && allItems.length > 0);
+  // The map is built from the chosen site's tagged items; the search term and the order do not apply.
+  const [savedTags, setSavedTags] = useState<TaggedItem[]>([]);
+  const tagged = useMemo(() => {
+    const ids = new Set(allItems.map((item) => item.id));
+    return savedTags.filter((item) => ids.has(item.id));
+  }, [savedTags, allItems]);
+  const byId = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   // Held per source, so that a result from one source never replaces another source's message.
   const [errors, setErrors] = useState<ErrorState>({});
   const setError = (source: ErrorSource, messages: string[]) =>
@@ -134,6 +148,23 @@ export default function HomeScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    getModelAvailability().then(
+      ({ state }) => {
+        if (cancelled) return;
+        setModelState(state);
+        setError('model', []);
+      },
+      (e) => {
+        if (!cancelled) setError('model', [describe(e)]);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadCount]);
+
+  useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
         const db = await getDb();
@@ -143,6 +174,7 @@ export default function HomeScreen() {
         await loadRatios(everything.filter((item) => item.thumbnail !== '').map((item) => item.thumbnail));
         if (cancelled) return;
         setSaved(everything);
+        setSavedTags(await taggedItems(db));
         setChosenSite((current) => resolveSite(current, siteOptions(everything)));
         setFound(loaded);
         setLoaded(true);
@@ -361,6 +393,8 @@ export default function HomeScreen() {
               <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
                 <EmptyState />
               </View>
+            ) : mapShown ? (
+              <InterestView tagged={tagged} byId={byId} now={now} onOpen={open} bottomInset={insets.bottom} />
             ) : (
               <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
             ))}

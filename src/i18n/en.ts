@@ -32,6 +32,7 @@ export const en: typeof ja = {
   interestChip: (name, count, selected) => `${name}, ${count} ${count === 1 ? 'card' : 'cards'}${selected ? ', selected' : ''}`,
   interestSlider: 'Date',
   interestSliderValue: (date) => `Up to ${date}`,
+  interestOrganizing: 'Organizing…',
   fetchFailed: "Couldn't load details",
   fetchRetry: "Will try loading details again later",
   emptyTitle: 'Stick what you see here',

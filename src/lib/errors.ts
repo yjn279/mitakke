@@ -1,6 +1,6 @@
 /** Error messages on the home screen, held per source so that one source never replaces another's (pure). */
 
-export type ErrorSource = 'import' | 'load' | 'fetch' | 'tag' | 'save' | 'open';
+export type ErrorSource = 'import' | 'load' | 'fetch' | 'tag' | 'model' | 'save' | 'open';
 
 export type ErrorState = Partial<Record<ErrorSource, string[]>>;
 

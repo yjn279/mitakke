@@ -92,6 +92,9 @@ export const MAX_TAG_FAILURES = 3;
 export const SELECT_UNTAGGED =
   "SELECT id, title, description, first_paragraph, page_tags, hashtags FROM items WHERE tag_status = 'pending' AND status IN ('ok', 'failed') ORDER BY saved_at DESC LIMIT ?";
 
+/** What the interest map draws: the items that have a topic (also those waiting to be tagged again), with their names as a JSON array. */
+export const SELECT_TAGGED = "SELECT id, saved_at AS savedAt, topic, tag_names AS names FROM items WHERE topic <> ''";
+
 /** Puts the items tagged by an older version (or failed before) back to `pending`. Their topic stays until they are tagged again. */
 export const RESET_OLD_TAGS =
   "UPDATE items SET tag_status = 'pending', tag_failures = 0 WHERE tag_version < ? AND (tag_status <> 'pending' OR tag_failures > 0)";

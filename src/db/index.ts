@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
+import type { TaggedItem } from '../interest/circles';
 import type { Platform } from '../lib/url';
 import { deleteThumbnail } from '../meta/thumbnails';
 import {
@@ -15,6 +16,7 @@ import {
   MAX_TAG_FAILURES,
   RECORD_TAG_FAILURE,
   RESET_OLD_TAGS,
+  SELECT_TAGGED,
   SELECT_UNTAGGED,
   UPDATE_TAGS,
   UPSERT_ITEM,
@@ -132,6 +134,12 @@ export type UntaggedItem = {
 /** The items that wait to be tagged, newest first (at most `limit`). */
 export function untaggedItems(db: SQLite.SQLiteDatabase, limit: number): Promise<UntaggedItem[]> {
   return db.getAllAsync<UntaggedItem>(SELECT_UNTAGGED, [limit]);
+}
+
+/** The items that have a topic, for the interest map. */
+export async function taggedItems(db: SQLite.SQLiteDatabase): Promise<TaggedItem[]> {
+  const rows = await db.getAllAsync<{ id: string; savedAt: number; topic: string; names: string }>(SELECT_TAGGED);
+  return rows.map((row) => ({ ...row, names: JSON.parse(row.names) as string[] }));
 }
 
 /** Puts the items tagged by a version older than `version` back to `pending`. */
