@@ -1,7 +1,19 @@
 import { DatabaseSync } from 'node:sqlite';
 
 import { deleteItem, prepareDb } from './index';
-import { buildSearch, metaParams, SELECT_ITEMS, UPDATE_META, UPSERT_ITEM, upsertParams } from './sql';
+import {
+  buildSearch,
+  ITEM_COLUMNS,
+  materialParams,
+  metaParams,
+  SELECT_ITEMS,
+  tagParams,
+  UPDATE_MATERIALS,
+  UPDATE_META,
+  UPDATE_TAGS,
+  UPSERT_ITEM,
+  upsertParams,
+} from './sql';
 import { resolveMeta } from '../meta/resolve';
 import { deleteThumbnail } from '../meta/thumbnails';
 
@@ -78,19 +90,19 @@ const found = (db: DatabaseSync, query: string) => {
   return db.prepare(sql).all(...params).map((row) => row.id);
 };
 
-describe('prepareDb', () => {
-  function oldDb() {
-    const db = new DatabaseSync(':memory:');
-    db.exec(OLD_SCHEMA);
-    db.prepare(
-      "INSERT INTO items (id, url, normalized_url, text, platform, domain, title, author, saved_at, status) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, 'ok')",
-    ).run('a', 'https://example.com/a', 'https://example.com/a', 'web', 'example.com', 'Recipe notes', 'Jane', 1000);
-    db.prepare(
-      "INSERT INTO items (id, url, normalized_url, text, platform, domain, title, saved_at) VALUES (?, ?, ?, '', ?, ?, ?, ?)",
-    ).run('b', 'https://youtu.be/b', 'https://youtube.com/watch?v=b', 'youtube', 'youtu.be', 'Zoo', 2000);
-    return db;
-  }
+function oldDb() {
+  const db = new DatabaseSync(':memory:');
+  db.exec(OLD_SCHEMA);
+  db.prepare(
+    "INSERT INTO items (id, url, normalized_url, text, platform, domain, title, author, saved_at, status) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, 'ok')",
+  ).run('a', 'https://example.com/a', 'https://example.com/a', 'web', 'example.com', 'Recipe notes', 'Jane', 1000);
+  db.prepare(
+    "INSERT INTO items (id, url, normalized_url, text, platform, domain, title, saved_at) VALUES (?, ?, ?, '', ?, ?, ?, ?)",
+  ).run('b', 'https://youtu.be/b', 'https://youtube.com/watch?v=b', 'youtube', 'youtu.be', 'Zoo', 2000);
+  return db;
+}
 
+describe('prepareDb', () => {
   it('adds the site column to a DB made by the old schema, keeping rows and search', async () => {
     const db = oldDb();
     expect(columnNames(db)).not.toContain('site');
@@ -131,6 +143,94 @@ describe('prepareDb', () => {
   });
 });
 
+describe('tag columns', () => {
+  const names = ITEM_COLUMNS.map((column) => column.name);
+
+  it('an old DB gets every column, keeps its rows, and its items are untagged', async () => {
+    const db = oldDb();
+    const before = db.prepare('SELECT * FROM items ORDER BY id').all();
+    await prepareDb(asyncOf(db));
+    expect(columnNames(db)).toEqual(expect.arrayContaining(names));
+    const rows = db.prepare('SELECT * FROM items ORDER BY id').all();
+    expect(rows.map(({ id, url, title, author, saved_at, status }) => ({ id, url, title, author, saved_at, status }))).toEqual(
+      before.map(({ id, url, title, author, saved_at, status }) => ({ id, url, title, author, saved_at, status })),
+    );
+    for (const row of rows) {
+      expect(row).toMatchObject({ topic: '', tag_names: '[]', tag_status: 'pending', tag_version: 0, first_paragraph: '', page_tags: '[]', hashtags: '[]' });
+    }
+    expect(found(db, 'Recipe')).toEqual(['a']);
+    expect(db.prepare(SELECT_ITEMS).all()).toHaveLength(2);
+  });
+
+  it('a DB that was stopped halfway is finished', async () => {
+    const db = oldDb();
+    db.exec("ALTER TABLE items ADD COLUMN site TEXT NOT NULL DEFAULT ''; ALTER TABLE items ADD COLUMN topic TEXT NOT NULL DEFAULT ''");
+    await prepareDb(asyncOf(db));
+    expect(columnNames(db)).toEqual(expect.arrayContaining(names));
+  });
+
+  it('a column with another type raises', async () => {
+    const db = oldDb();
+    db.exec('ALTER TABLE items ADD COLUMN tag_version TEXT');
+    await expect(prepareDb(asyncOf(db))).rejects.toThrow('items.tag_version is TEXT, expected INTEGER');
+  });
+
+  it('an old DB and a new DB end with the same columns', async () => {
+    const old = oldDb();
+    await prepareDb(asyncOf(old));
+    const fresh = new DatabaseSync(':memory:');
+    await prepareDb(asyncOf(fresh));
+    expect(columnNames(old).sort()).toEqual(columnNames(fresh).sort());
+  });
+
+  async function ready() {
+    const db = oldDb();
+    await prepareDb(asyncOf(db));
+    return db;
+  }
+
+  it('saves a topic, up to 3 names in order, the status, the version and the material', async () => {
+    const db = await ready();
+    db.prepare(UPDATE_TAGS).run(...tagParams('a', { topic: '料理', names: ['肉じゃが', 'Swift', '富士山'], status: 'done', version: 1 }));
+    db.prepare(UPDATE_MATERIALS).run(...materialParams('a', { firstParagraph: '最初の段落', pageTags: ['x', 'y'], hashtags: ['#z'] }));
+    const row = db.prepare('SELECT * FROM items WHERE id = ?').get('a') as Record<string, string | number>;
+    expect(row).toMatchObject({ topic: '料理', tag_status: 'done', tag_version: 1, first_paragraph: '最初の段落' });
+    expect(JSON.parse(row.tag_names as string)).toEqual(['肉じゃが', 'Swift', '富士山']);
+    expect(JSON.parse(row.page_tags as string)).toEqual(['x', 'y']);
+    expect(JSON.parse(row.hashtags as string)).toEqual(['#z']);
+    expect(found(db, 'Recipe')).toEqual(['a']);
+  });
+
+  it('cannot hold 4 names, a missing topic on a tagged item, or an unknown status', async () => {
+    const db = await ready();
+    expect(() => tagParams('a', { topic: 'T', names: ['1', '2', '3', '4'], status: 'done', version: 1 })).toThrow();
+    expect(() => tagParams('a', { topic: '', names: [], status: 'done', version: 1 })).toThrow();
+    expect(() => db.prepare("UPDATE items SET tag_names = '[\"1\",\"2\",\"3\",\"4\"]' WHERE id = 'a'").run()).toThrow();
+    expect(() => db.prepare("UPDATE items SET tag_status = 'done' WHERE id = 'a'").run()).toThrow();
+    expect(() => db.prepare("UPDATE items SET tag_status = 'x' WHERE id = 'a'").run()).toThrow();
+    expect(() => db.prepare("UPDATE items SET page_tags = 'not json' WHERE id = 'a'").run()).toThrow();
+    db.prepare(UPDATE_TAGS).run(...tagParams('a', { topic: '', names: [], status: 'skipped', version: 1 }));
+    expect(db.prepare("SELECT tag_status FROM items WHERE id = 'a'").get()).toEqual({ tag_status: 'skipped' });
+  });
+
+  it('deleting an item removes its tags and leaves the other item and the search alone', async () => {
+    const db = await ready();
+    db.prepare(UPDATE_TAGS).run(...tagParams('a', { topic: '料理', names: ['肉じゃが'], status: 'done', version: 1 }));
+    db.prepare(UPDATE_TAGS).run(...tagParams('b', { topic: '動物', names: ['Zoo'], status: 'done', version: 1 }));
+    db.prepare('DELETE FROM items WHERE id = ?').run('a');
+    expect(db.prepare('SELECT id, topic, tag_names FROM items').all()).toEqual([{ id: 'b', topic: '動物', tag_names: '["Zoo"]' }]);
+    expect(found(db, 'Recipe')).toEqual([]);
+    expect(found(db, 'Zoo')).toEqual(['b']);
+  });
+
+  it('saving the same URL again keeps the tags', async () => {
+    const db = await ready();
+    db.prepare(UPDATE_TAGS).run(...tagParams('a', { topic: '料理', names: ['肉じゃが'], status: 'done', version: 1 }));
+    db.prepare(UPSERT_ITEM).run(...upsertParams({ id: 'a2', url: 'https://example.com/a', text: 'memo', savedAt: 3000 }));
+    expect(db.prepare("SELECT topic, tag_status FROM items WHERE id = 'a'").get()).toEqual({ topic: '料理', tag_status: 'done' });
+  });
+});
+
 describe('saving the fetch result', () => {
   async function savedSite(web: string, html: string | Error) {
     const db = new DatabaseSync(':memory:');
@@ -159,7 +259,7 @@ describe('saving the fetch result', () => {
 
 describe('which DB is opened', () => {
   const original = process.env.EXPO_PUBLIC_GRAPH_LAB;
-  const open = jest.fn(async (name: string) => ({ name, execAsync: async () => {}, getAllAsync: async () => [{ name: 'site' }] }));
+  const open = jest.fn(async (name: string) => ({ name, execAsync: async () => {}, getAllAsync: async () => [{ name: 'site', type: 'TEXT' }] }));
   let db: typeof import('./index');
 
   beforeEach(() => {

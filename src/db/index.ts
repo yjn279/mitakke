@@ -3,14 +3,20 @@ import * as SQLite from 'expo-sqlite';
 import type { Platform } from '../lib/url';
 import { deleteThumbnail } from '../meta/thumbnails';
 import {
-  ADD_SITE_COLUMN,
+  addColumn,
   buildSearch,
   DELETE_ITEM,
+  ITEM_COLUMNS,
+  materialParams,
   SCHEMA,
   TABLE_INFO,
+  tagParams,
+  UPDATE_MATERIALS,
+  UPDATE_TAGS,
   UPSERT_ITEM,
   upsertParams,
   type NewItem,
+  type Tags,
 } from './sql';
 
 export type Item = {
@@ -31,11 +37,21 @@ export type Item = {
   savedAt: number;
 };
 
-/** Creates the tables and brings an existing DB up to date. Errors are not swallowed. */
+/**
+ * Creates the tables and brings an existing DB up to date by adding each missing column of `ITEM_COLUMNS` (existing
+ * rows keep their data; items start untagged). A column that exists with another type is an unexpected schema and
+ * raises. Errors are not swallowed; a run that stopped halfway is finished by the next one.
+ */
 export async function prepareDb(db: Pick<SQLite.SQLiteDatabase, 'execAsync' | 'getAllAsync'>): Promise<void> {
   await db.execAsync(SCHEMA);
-  const columns = await db.getAllAsync<{ name: string }>(TABLE_INFO);
-  if (!columns.some((column) => column.name === 'site')) await db.execAsync(ADD_SITE_COLUMN);
+  const existing = await db.getAllAsync<{ name: string; type: string }>(TABLE_INFO);
+  for (const column of ITEM_COLUMNS) {
+    const found = existing.find((candidate) => candidate.name === column.name);
+    if (!found) await db.execAsync(addColumn(column));
+    else if (found.type.toUpperCase() !== column.type) {
+      throw new Error(`items.${column.name} is ${found.type}, expected ${column.type}`);
+    }
+  }
 }
 
 const opened = new Map<string, Promise<SQLite.SQLiteDatabase>>();
@@ -88,6 +104,20 @@ export function getRealDb(): Promise<SQLite.SQLiteDatabase> {
 /** Registration shared by import and manual add. The same normalized URL updates instead of creating. */
 export async function saveItem(db: SQLite.SQLiteDatabase, item: NewItem): Promise<void> {
   await db.runAsync(UPSERT_ITEM, ...upsertParams(item));
+}
+
+/** Writes the tagging result of an item. */
+export async function saveTags(db: SQLite.SQLiteDatabase, id: string, tags: Tags): Promise<void> {
+  await db.runAsync(UPDATE_TAGS, ...tagParams(id, tags));
+}
+
+/** Writes the material for tagging taken from the page. */
+export async function saveMaterials(
+  db: SQLite.SQLiteDatabase,
+  id: string,
+  material: { firstParagraph: string; pageTags: string[]; hashtags: string[] },
+): Promise<void> {
+  await db.runAsync(UPDATE_MATERIALS, ...materialParams(id, material));
 }
 
 /** All items if the query is empty. Newest first. */

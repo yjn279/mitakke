@@ -3,6 +3,38 @@
 import type { MetaResult } from '../meta/resolve';
 import { domainOf, normalizeUrl, parseUrl, platformOf } from '../lib/url';
 
+/** Tagging state of an item: waiting, tagged, nothing to tag from, or given up. */
+export type TagStatus = 'pending' | 'done' | 'skipped' | 'failed';
+
+/**
+ * Columns that `prepareDb` adds to an existing DB, in order. `definition` is what follows the column name in
+ * `ALTER TABLE` (and in `SCHEMA`, which carries the same text for a new DB).
+ * - `site`: site name decided when the fetch result was saved.
+ * - `topic`: the one topic of the item (a name of the fixed list), empty until tagged.
+ * - `tag_names`: JSON array of 0 to 3 names copied from the page, in display order.
+ * - `tag_status`, `tag_version`: tagging state and the version of the tagging rules that produced it.
+ * - `first_paragraph`, `page_tags`, `hashtags`: material for tagging (the latter two are JSON arrays of strings).
+ */
+export const ITEM_COLUMNS = [
+  { name: 'site', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT ''" },
+  { name: 'topic', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT ''" },
+  {
+    name: 'tag_names',
+    type: 'TEXT',
+    definition: "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tag_names) AND json_array_length(tag_names) <= 3)",
+  },
+  {
+    name: 'tag_status',
+    type: 'TEXT',
+    definition:
+      "TEXT NOT NULL DEFAULT 'pending' CHECK (tag_status IN ('pending', 'done', 'skipped', 'failed') AND (tag_status <> 'done' OR topic <> ''))",
+  },
+  { name: 'tag_version', type: 'INTEGER', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  { name: 'first_paragraph', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT ''" },
+  { name: 'page_tags', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(page_tags))" },
+  { name: 'hashtags', type: 'TEXT', definition: "TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(hashtags))" },
+] as const;
+
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items (
   id TEXT PRIMARY KEY NOT NULL,
@@ -17,7 +49,7 @@ CREATE TABLE IF NOT EXISTS items (
   thumbnail TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ok', 'failed', 'retry')),
   saved_at INTEGER NOT NULL,
-  site TEXT NOT NULL DEFAULT ''
+  ${ITEM_COLUMNS.map((column) => `${column.name} ${column.definition}`).join(',\n  ')}
 );
 CREATE INDEX IF NOT EXISTS items_saved_at ON items (saved_at DESC);
 
@@ -43,7 +75,32 @@ END;
 
 /** Columns added after the first release are added to an existing DB by `prepareDb` (`src/db/index.ts`). */
 export const TABLE_INFO = 'PRAGMA table_info(items)';
-export const ADD_SITE_COLUMN = "ALTER TABLE items ADD COLUMN site TEXT NOT NULL DEFAULT ''";
+
+export const addColumn = (column: (typeof ITEM_COLUMNS)[number]) =>
+  `ALTER TABLE items ADD COLUMN ${column.name} ${column.definition}`;
+
+export const UPDATE_TAGS = 'UPDATE items SET topic = ?, tag_names = ?, tag_status = ?, tag_version = ? WHERE id = ?';
+
+export const UPDATE_MATERIALS = 'UPDATE items SET first_paragraph = ?, page_tags = ?, hashtags = ? WHERE id = ?';
+
+export type Tags = { topic: string; names: string[]; status: TagStatus; version: number };
+
+export const MAX_TAG_NAMES = 3;
+
+/** Values for UPDATE_TAGS. Only one topic and up to 3 names can be written; a tagged item needs its topic. */
+export function tagParams(id: string, tags: Tags): [string, string, string, number, string] {
+  if (tags.names.length > MAX_TAG_NAMES) throw new Error(`At most ${MAX_TAG_NAMES} names: ${tags.names.length}`);
+  if (tags.status === 'done' && !tags.topic) throw new Error('A tagged item needs a topic');
+  return [tags.topic, JSON.stringify(tags.names), tags.status, tags.version, id];
+}
+
+/** Values for UPDATE_MATERIALS. */
+export function materialParams(
+  id: string,
+  material: { firstParagraph: string; pageTags: string[]; hashtags: string[] },
+): [string, string, string, string] {
+  return [material.firstParagraph, JSON.stringify(material.pageTags), JSON.stringify(material.hashtags), id];
+}
 
 /**
  * Registration. The same ID or the same normalized URL updates the existing item instead of
