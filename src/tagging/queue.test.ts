@@ -159,6 +159,64 @@ describe('tag queue', () => {
     expect(badAsked).toBe(MAX_TAG_FAILURES);
   });
 
+  describe('a model timeout', () => {
+    async function setup() {
+      const { raw, db } = await openDb();
+      add(raw, 'slow', 3);
+      add(raw, 'next', 1);
+      let slowAsked = 0;
+      let hang = true;
+      const asked: string[] = [];
+      const { model } = mockModel({
+        query: async (m) => {
+          asked.push(m.title);
+          if (m.title === 'Title slow' && hang) {
+            slowAsked += 1;
+            throw new ModelError('timeout', 'the model did not answer within 60 s');
+          }
+          return { topic: '音楽', names: [] };
+        },
+      });
+      return { raw, db, model, asked, slowAsked: () => slowAsked, recover: () => (hang = false) };
+    }
+
+    it('ends the pass: no further model call, the item stays pending and no attempt is counted', async () => {
+      const { raw, db, model, asked, slowAsked } = await setup();
+      const onUpdated = jest.fn();
+      const queue = createTagQueue({ db, model, onUpdated });
+      await queue.start();
+      expect(asked).toEqual(['Title slow']);
+      expect(state(raw, 'slow')).toMatchObject({ tag_status: 'pending', tag_failures: 0 });
+      expect(state(raw, 'next').tag_status).toBe('pending');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('tagging paused'));
+      // The screen reloading after the timeout does not start another model call.
+      await queue.start();
+      expect(asked).toEqual(['Title slow']);
+      expect(slowAsked()).toBe(1);
+    });
+
+    it('tells the screen at once, before the pass ends', async () => {
+      const { db, model } = await setup();
+      const order: string[] = [];
+      const queue = createTagQueue({ db, model, onUpdated: jest.fn(), onStalled: () => order.push('stalled') });
+      const run = queue.start().then(() => order.push('ended'));
+      await run;
+      expect(order).toEqual(['stalled', 'ended']);
+    });
+
+    it('resumes at the next foreground start', async () => {
+      const { raw, db, model, asked, recover } = await setup();
+      const queue = createTagQueue({ db, model, onUpdated: jest.fn() });
+      await queue.start();
+      queue.stop();
+      recover();
+      await queue.start();
+      expect(asked).toEqual(['Title slow', 'Title slow', 'Title next']);
+      expect(state(raw, 'slow')).toMatchObject({ tag_status: 'done', tag_failures: 0 });
+      expect(state(raw, 'next').tag_status).toBe('done');
+    });
+  });
+
   it('counts an answer whose topic is not on the list as a failure', async () => {
     const { raw, db } = await openDb();
     add(raw, 'a', 1);
@@ -300,7 +358,9 @@ describe('material backfill', () => {
       },
     });
     const { model } = mockModel();
-    await createTagQueue({ db, model, io, onUpdated: jest.fn() }).start();
+    const onStalled = jest.fn();
+    await createTagQueue({ db, model, io, onUpdated: jest.fn(), onStalled }).start();
+    expect(onStalled).toHaveBeenCalledTimes(2);
     expect(state(raw, 'web')).toMatchObject({ tag_status: 'pending', tag_failures: 0 });
     expect(state(raw, 'video')).toMatchObject({ tag_status: 'pending', tag_failures: 0 });
     expect(state(raw, 'post')).toMatchObject({ tag_status: 'done' });
