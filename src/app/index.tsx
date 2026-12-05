@@ -86,6 +86,7 @@ export default function HomeScreen() {
   const laid = useGraphLayout(graph, view === 'graph' && !mapShown && allItems.length > 0);
   // The map is built from the chosen site's tagged items; the search term and the order do not apply.
   const [savedTags, setSavedTags] = useState<TaggedItem[]>([]);
+  const [tagging, setTagging] = useState(true);
   const [progress, setProgress] = useState<TagProgress | null>(null);
   const tagged = useMemo(() => {
     const ids = new Set(allItems.map((item) => item.id));
@@ -226,11 +227,13 @@ export default function HomeScreen() {
           tagQueue.current?.queue.stop();
           tagQueue.current = { db, queue: createTagQueue({ db, onUpdated: () => setVersion((n) => n + 1) }) };
         }
+        setTagging(true);
         await tagQueue.current.queue.start();
         setError('tag', []);
       } catch (e) {
         setError('tag', [describe(e)]);
       }
+      setTagging(false);
     })();
   }, [version, reloadCount]);
 
@@ -397,7 +400,7 @@ export default function HomeScreen() {
                 <EmptyState />
               </View>
             ) : mapShown ? (
-              <InterestView tagged={tagged} byId={byId} now={now} onOpen={open} bottomInset={insets.bottom} progress={progress} />
+              <InterestView tagged={tagged} byId={byId} now={now} onOpen={open} bottomInset={insets.bottom} progress={progress} running={tagging} />
             ) : (
               <GraphView laid={laid} items={allItems} matched={matched} query={searchTerm} onOpen={open} />
             ))}

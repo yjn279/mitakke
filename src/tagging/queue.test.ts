@@ -159,6 +159,24 @@ describe('tag queue', () => {
     expect(badAsked).toBe(MAX_TAG_FAILURES);
   });
 
+  it('counts a model timeout as one failed attempt and moves on to the next item; three attempts give failed', async () => {
+    const { raw, db } = await openDb();
+    add(raw, 'slow', 3);
+    add(raw, 'next', 1);
+    const { model } = mockModel({
+      query: async (m) => {
+        if (m.title === 'Title slow') throw new ModelError('failed', 'the model did not answer within 60 s');
+        return { topic: '音楽', names: [] };
+      },
+    });
+    await createTagQueue({ db, model, onUpdated: jest.fn() }).start();
+    expect(state(raw, 'slow')).toMatchObject({ tag_status: 'pending', tag_failures: 1 });
+    expect(state(raw, 'next').tag_status).toBe('done');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('did not answer within 60 s'));
+    for (let i = 1; i < MAX_TAG_FAILURES; i += 1) await createTagQueue({ db, model, onUpdated: jest.fn() }).start();
+    expect(state(raw, 'slow')).toMatchObject({ tag_status: 'failed', tag_failures: MAX_TAG_FAILURES });
+  });
+
   it('counts an answer whose topic is not on the list as a failure', async () => {
     const { raw, db } = await openDb();
     add(raw, 'a', 1);

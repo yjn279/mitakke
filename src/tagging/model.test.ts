@@ -59,6 +59,11 @@ describe('queryTagging', () => {
     expect(e).toMatchObject({ code: 'failed', message: 'boom' });
   });
 
+  it('maps the native timeout (the call took over 60 s) to failed, with its reason', async () => {
+    mockRequire.mockReturnValue({ tag: jest.fn().mockRejectedValue(new Error('the model did not answer within 60 s')) });
+    await expect(queryTagging(material, topics)).rejects.toMatchObject({ name: 'ModelError', code: 'failed', message: 'the model did not answer within 60 s' });
+  });
+
   it('is unavailable without the native module', async () => {
     mockRequire.mockReturnValue(null);
     await expect(queryTagging(material, topics)).rejects.toMatchObject({ code: 'unavailable' });

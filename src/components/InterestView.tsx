@@ -7,7 +7,7 @@ import { circlesAsOf, type TaggedItem } from '../interest/circles';
 import { lineCircle, lineKey } from '../interest/lineDraw';
 import { linesAsOf } from '../interest/lines';
 import { asOfOfDay, canSlide, dateOfDay, sliderRange } from '../interest/slider';
-import type { TagProgress } from '../tagging/progress';
+import { tagRow, type TagProgress } from '../tagging/progress';
 import { fontSize, palette, spacing } from '../theme';
 import { InterestMap } from './InterestMap';
 import { InterestSheet } from './InterestSheet';
@@ -21,8 +21,10 @@ type Props = {
   now: number;
   onOpen: (url: string) => void;
   bottomInset: number;
-  /** How far the tagging is; null when nothing waits */
+  /** How far the tagging is; null when nothing waits or failed */
   progress: TagProgress | null;
+  /** The tagging queue is running now */
+  running: boolean;
 };
 
 /** What the sheet shows: a topic, or a line (by its key) */
@@ -31,7 +33,7 @@ type Sheet = { kind: 'topic'; topic: string } | { kind: 'line'; key: string };
 const DAY_MS = 86_400_000;
 
 /** The interest map with its time slider and sheet, all of one date. With no tagged item yet, only the "organizing" row. */
-export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress }: Props) {
+export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress, running }: Props) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // The chosen date (null: today, the right end), kept as a date so that it holds when older items are tagged and the range grows to the left.
   const [chosen, setChosen] = useState<number | null>(null);
@@ -56,7 +58,12 @@ export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress 
   // The sheet closes when its circle or line is not there at the chosen date.
   if (sheet !== null && target === null) setSheet(null);
 
-  const progressText = progress && strings.interestOrganizingProgress(progress.done, progress.total);
+  const row = tagRow(progress, running);
+  const progressText =
+    row === null ? null
+    : row.kind === 'running' ? strings.interestOrganizingProgress(row.done, row.total)
+    : row.kind === 'waiting' ? strings.interestWaiting(row.waiting, row.failed)
+    : strings.interestFailed(row.failed);
 
   if (tagged.length === 0) {
     return (
