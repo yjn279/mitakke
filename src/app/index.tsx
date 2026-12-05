@@ -156,12 +156,14 @@ export default function HomeScreen() {
   useEffect(() => {
     let cancelled = false;
     getModelAvailability().then(
-      ({ state }) => {
+      (availability) => {
+        lab?.tagDiag.setAvailability(availability);
         if (cancelled) return;
-        setModelState(state);
+        setModelState(availability.state);
         setError('model', []);
       },
       (e) => {
+        if (e instanceof Error) lab?.tagDiag.setAvailability(e);
         if (!cancelled) setError('model', [describe(e)]);
       },
     );
@@ -229,7 +231,12 @@ export default function HomeScreen() {
         const db = await getDb();
         if (tagQueue.current?.db !== db) {
           tagQueue.current?.queue.stop();
-          tagQueue.current = { db, queue: createTagQueue({ db, onUpdated: () => setVersion((n) => n + 1), onStalled: () => setStalled(true) }) };
+          tagQueue.current = { db, queue: createTagQueue({
+            db,
+            onUpdated: () => setVersion((n) => n + 1),
+            onStalled: () => setStalled(true),
+            ...lab?.tagDiag.queueHooks(db),
+          }) };
         }
         setTagging(true);
         await tagQueue.current.queue.start();
@@ -398,6 +405,7 @@ export default function HomeScreen() {
               style={styles.fade}
             />
           </View>
+          {lab && view === 'graph' && <lab.TagDiagPanel />}
           {view === 'graph' &&
             (loaded && allItems.length === 0 ? (
               <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
