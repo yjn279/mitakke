@@ -25,6 +25,8 @@ type Props = {
   progress: TagProgress | null;
   /** The tagging queue is running now */
   running: boolean;
+  /** An item was left waiting in the run that is still going */
+  stalled: boolean;
 };
 
 /** What the sheet shows: a topic, or a line (by its key) */
@@ -33,7 +35,7 @@ type Sheet = { kind: 'topic'; topic: string } | { kind: 'line'; key: string };
 const DAY_MS = 86_400_000;
 
 /** The interest map with its time slider and sheet, all of one date. With no tagged item yet, only the "organizing" row. */
-export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress, running }: Props) {
+export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress, running, stalled }: Props) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // The chosen date (null: today, the right end), kept as a date so that it holds when older items are tagged and the range grows to the left.
   const [chosen, setChosen] = useState<number | null>(null);
@@ -58,7 +60,7 @@ export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress,
   // The sheet closes when its circle or line is not there at the chosen date.
   if (sheet !== null && target === null) setSheet(null);
 
-  const row = tagRow(progress, running);
+  const row = tagRow(progress, running, stalled);
   const progressText =
     row === null ? null
     : row.kind === 'running' ? strings.interestOrganizingProgress(row.done, row.total)

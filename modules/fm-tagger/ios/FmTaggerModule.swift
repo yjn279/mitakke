@@ -143,15 +143,19 @@ public class FmTaggerModule: Module {
       return ["state": "unsupported", "reason": "iOS < 26"]
     }
 
-    // { status: "ok", topic, names: [{ name, kind }], retried } or { status: "refused" | "unavailable", reason, retried }. Other failures and a call that takes over 60 s throw.
+    // { status: "ok", topic, names: [{ name, kind }], retried } or { status: "refused" | "unavailable" | "timeout" (no answer within 60 s), reason, retried }. Other failures throw.
     AsyncFunction("tag") { (title: String, description: String, firstParagraph: String, pageTags: [String], hashtags: [String],
                             topics: [String], guide: String) async throws -> [String: Any] in
       guard #available(iOS 26.0, *) else {
         return ["status": "unavailable", "reason": "iOS < 26", "retried": false]
       }
-      return try await withTimeout(seconds: tagTimeoutSeconds) {
-        try await runTagging(title: title, description: description, firstParagraph: firstParagraph, pageTags: pageTags,
-                             hashtags: hashtags, topics: topics, guide: guide)
+      do {
+        return try await withTimeout(seconds: tagTimeoutSeconds) {
+          try await runTagging(title: title, description: description, firstParagraph: firstParagraph, pageTags: pageTags,
+                               hashtags: hashtags, topics: topics, guide: guide)
+        }
+      } catch let e as TaggingTimeoutException {
+        return ["status": "timeout", "reason": e.reason, "retried": false]
       }
     }
   }

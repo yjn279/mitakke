@@ -35,6 +35,10 @@ describe('tagRow', () => {
     expect(tagRow({ done: 2, total: 7, failed: 1 }, false)).toEqual({ kind: 'waiting', waiting: 5, failed: 1 });
   });
 
+  it('shows the waiting items at once when an item stalled in the run that is still going', () => {
+    expect(tagRow({ done: 1, total: 7, failed: 0 }, true, true)).toEqual({ kind: 'waiting', waiting: 6, failed: 0 });
+  });
+
   it('shows the failed items when nothing waits, running or not', () => {
     expect(tagRow({ done: 4, total: 4, failed: 2 }, false)).toEqual({ kind: 'failed', failed: 2 });
     expect(tagRow({ done: 4, total: 4, failed: 2 }, true)).toEqual({ kind: 'failed', failed: 2 });

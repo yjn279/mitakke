@@ -19,16 +19,16 @@ export function tagProgress(counts: readonly TagCount[]): TagProgress | null {
 
 /**
  * What the row says. running: the queue is tagging (done / total). waiting: a pass ended with items still waiting
- * (for example their page could not be fetched). failed: items were given up, nothing waits.
+ * (for example their page could not be fetched), or an item has stalled in the run that is still going. failed: items were given up, nothing waits.
  */
 export type TagRow =
   | { kind: 'running'; done: number; total: number }
   | { kind: 'waiting'; waiting: number; failed: number }
   | { kind: 'failed'; failed: number };
 
-export function tagRow(progress: TagProgress | null, running: boolean): TagRow | null {
+export function tagRow(progress: TagProgress | null, running: boolean, stalled = false): TagRow | null {
   if (progress === null) return null;
   const waiting = progress.total - progress.done;
-  if (waiting > 0) return running ? { kind: 'running', done: progress.done, total: progress.total } : { kind: 'waiting', waiting, failed: progress.failed };
+  if (waiting > 0) return running && !stalled ? { kind: 'running', done: progress.done, total: progress.total } : { kind: 'waiting', waiting, failed: progress.failed };
   return progress.failed > 0 ? { kind: 'failed', failed: progress.failed } : null;
 }
