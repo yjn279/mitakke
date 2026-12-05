@@ -180,15 +180,15 @@ describe('tag queue', () => {
       return { raw, db, model, asked, slowAsked: () => slowAsked, recover: () => (hang = false) };
     }
 
-    it('ends the pass: no further model call, the item stays pending and no attempt is counted', async () => {
+    it('ends the pass: no further model call, and the timeout counts as one attempt', async () => {
       const { raw, db, model, asked, slowAsked } = await setup();
       const onUpdated = jest.fn();
       const queue = createTagQueue({ db, model, onUpdated });
       await queue.start();
       expect(asked).toEqual(['Title slow']);
-      expect(state(raw, 'slow')).toMatchObject({ tag_status: 'pending', tag_failures: 0 });
+      expect(state(raw, 'slow')).toMatchObject({ tag_status: 'pending', tag_failures: 1, tag_version: TAG_VERSION });
       expect(state(raw, 'next').tag_status).toBe('pending');
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('tagging paused'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('tagging paused (1)'));
       // The screen reloading after the timeout does not start another model call.
       await queue.start();
       expect(asked).toEqual(['Title slow']);
@@ -212,8 +212,25 @@ describe('tag queue', () => {
       recover();
       await queue.start();
       expect(asked).toEqual(['Title slow', 'Title slow', 'Title next']);
-      expect(state(raw, 'slow')).toMatchObject({ tag_status: 'done', tag_failures: 0 });
+      expect(state(raw, 'slow')).toMatchObject({ tag_status: 'done', tag_failures: 1 });
       expect(state(raw, 'next').tag_status).toBe('done');
+    });
+
+    it('gives up an item that times out in three sessions, so the cards after it are tagged', async () => {
+      const { raw, db, model, asked } = await setup();
+      for (let session = 1; session <= MAX_TAG_FAILURES; session += 1) {
+        const queue = createTagQueue({ db, model, onUpdated: jest.fn() });
+        await queue.start();
+        queue.stop();
+        expect(state(raw, 'slow')).toMatchObject({ tag_failures: session, tag_status: session < MAX_TAG_FAILURES ? 'pending' : 'failed' });
+        expect(state(raw, 'next').tag_status).toBe('pending');
+      }
+      expect(asked).toEqual(['Title slow', 'Title slow', 'Title slow']);
+      const queue = createTagQueue({ db, model, onUpdated: jest.fn() });
+      await queue.start();
+      expect(asked).toEqual(['Title slow', 'Title slow', 'Title slow', 'Title next']);
+      expect(state(raw, 'next').tag_status).toBe('done');
+      expect(state(raw, 'slow').tag_status).toBe('failed');
     });
   });
 

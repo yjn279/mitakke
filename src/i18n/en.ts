@@ -37,6 +37,7 @@ export const en: typeof ja = {
   interestWaiting: (waiting, failed) =>
     failed > 0 ? `${waiting} waiting ・ ${failed} failed` : `${waiting} waiting, will retry later`,
   interestFailed: (failed) => `${failed} couldn't be organized`,
+  interestSkipped: 'These cards have nothing to organize from',
   fetchFailed: "Couldn't load details",
   fetchRetry: "Will try loading details again later",
   emptyTitle: 'Stick what you see here',

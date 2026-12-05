@@ -94,8 +94,11 @@ export function createTagQueue({ db, onUpdated, onStalled = () => {}, model = de
       return true;
     } catch (e) {
       if (e instanceof ModelError && e.code === 'timeout') {
-        // The native call may still be running and a new call would queue behind it. The item stays pending, no attempt is counted.
-        console.warn(`tagging paused: ${item.id}: ${e.message}`);
+        // The native call may still be running and a new call would queue behind it, so the pass ends. The timeout counts
+        // as one attempt: an item that always times out is given up after three sessions and no longer halts the cards after it.
+        const result = await recordTagFailure(db, item.id, TAG_VERSION);
+        const count = result ? `${result.failures}${result.status === 'failed' ? ', given up' : ''}` : 'item gone';
+        console.warn(`tagging paused (${count}): ${item.id}: ${e.message}`);
         halted = true;
         onStalled();
         return false;

@@ -7,7 +7,7 @@ import { circlesAsOf, type TaggedItem } from '../interest/circles';
 import { lineCircle, lineKey } from '../interest/lineDraw';
 import { linesAsOf } from '../interest/lines';
 import { asOfOfDay, canSlide, dateOfDay, sliderRange } from '../interest/slider';
-import { tagRow, type TagProgress } from '../tagging/progress';
+import { emptyRow, tagRow, type EmptyRow, type TagProgress } from '../tagging/progress';
 import { fontSize, palette, spacing } from '../theme';
 import { InterestMap } from './InterestMap';
 import { InterestSheet } from './InterestSheet';
@@ -60,20 +60,23 @@ export function InterestView({ tagged, byId, now, onOpen, bottomInset, progress,
   // The sheet closes when its circle or line is not there at the chosen date.
   if (sheet !== null && target === null) setSheet(null);
 
-  const row = tagRow(progress, running, stalled);
-  const progressText =
-    row === null ? null
-    : row.kind === 'running' ? strings.interestOrganizingProgress(row.done, row.total)
+  const rowText = (row: EmptyRow): string =>
+    row.kind === 'running' ? strings.interestOrganizingProgress(row.done, row.total)
     : row.kind === 'waiting' ? strings.interestWaiting(row.waiting, row.failed)
-    : strings.interestFailed(row.failed);
+    : row.kind === 'failed' ? strings.interestFailed(row.failed)
+    : row.kind === 'skipped' ? strings.interestSkipped
+    : strings.interestOrganizing;
 
   if (tagged.length === 0) {
     return (
       <View style={styles.organizing}>
-        <Text style={styles.organizingText}>{progressText ?? strings.interestOrganizing}</Text>
+        <Text style={styles.organizingText}>{rowText(emptyRow(progress, running, stalled))}</Text>
       </View>
     );
   }
+
+  const row = tagRow(progress, running, stalled);
+  const progressText = row === null ? null : rowText(row);
 
   return (
     <View style={styles.container}>

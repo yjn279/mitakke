@@ -1,4 +1,5 @@
-import { tagProgress, tagRow } from './progress';
+import { emptyRow, tagProgress, tagRow, type TagCount } from './progress';
+import type { TagStatus } from '../db/sql';
 
 describe('tagProgress', () => {
   it('counts the tagged items over the tagged and the waiting ones', () => {
@@ -47,5 +48,39 @@ describe('tagRow', () => {
   it('is null when there is nothing to say', () => {
     expect(tagRow(null, true)).toBeNull();
     expect(tagRow(null, false)).toBeNull();
+  });
+});
+
+describe('emptyRow (no item of the chosen site is tagged)', () => {
+  it('says organizing only while the queue runs', () => {
+    expect(emptyRow(null, true)).toEqual({ kind: 'organizing' });
+    expect(emptyRow(null, false)).toEqual({ kind: 'skipped' });
+  });
+
+  it('says skipped when everything was skipped and the queue is idle', () => {
+    expect(emptyRow(tagProgress([{ status: 'skipped', count: 7 }]), false)).toEqual({ kind: 'skipped' });
+  });
+
+  it('says failed when everything failed, also when the queue is idle', () => {
+    expect(emptyRow(tagProgress([{ status: 'failed', count: 7 }]), false)).toEqual({ kind: 'failed', failed: 7 });
+  });
+
+  it('never says organizing unless the queue runs without a stall, over every count combination', () => {
+    const statuses: TagStatus[] = ['done', 'pending', 'failed', 'skipped'];
+    for (const counts of [0, 1, 2].flatMap((a) => [0, 1].flatMap((b) => [0, 1].flatMap((c) => [0, 1].map((d) => [a, b, c, d]))))) {
+      const list: TagCount[] = statuses.map((status, i) => ({ status, count: counts[i] }));
+      for (const running of [false, true]) {
+        for (const stalled of [false, true]) {
+          const progress = tagProgress(list);
+          const row = emptyRow(progress, running, stalled);
+          const claimsWork = row.kind === 'running' || row.kind === 'organizing';
+          if (claimsWork) expect(running && !stalled).toBe(true);
+          if (row.kind === 'running') expect(counts[1]).toBeGreaterThan(0);
+          if (row.kind === 'failed') expect(counts[2]).toBeGreaterThan(0);
+          if (counts[1] > 0 && !claimsWork) expect(row.kind).toBe('waiting');
+          if (counts[1] === 0 && counts[2] > 0) expect(row.kind).toBe('failed');
+        }
+      }
+    }
   });
 });

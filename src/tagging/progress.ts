@@ -32,3 +32,13 @@ export function tagRow(progress: TagProgress | null, running: boolean, stalled =
   if (waiting > 0) return running && !stalled ? { kind: 'running', done: progress.done, total: progress.total } : { kind: 'waiting', waiting, failed: progress.failed };
   return progress.failed > 0 ? { kind: 'failed', failed: progress.failed } : null;
 }
+
+/**
+ * What the map screen says while no item of the chosen site is tagged. It says "organizing" only while the queue is
+ * running; otherwise nothing waits and nothing failed, so every item was skipped (nothing to tag from).
+ */
+export type EmptyRow = TagRow | { kind: 'organizing' } | { kind: 'skipped' };
+
+export function emptyRow(progress: TagProgress | null, running: boolean, stalled = false): EmptyRow {
+  return tagRow(progress, running, stalled) ?? (running && !stalled ? { kind: 'organizing' } : { kind: 'skipped' });
+}
