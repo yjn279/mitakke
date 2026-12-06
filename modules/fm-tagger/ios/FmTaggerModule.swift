@@ -7,6 +7,43 @@ import FoundationModels
 private let kinds = ["person", "place", "work", "dish", "product", "language_or_tool", "organization", "event", "species", "other"]
 private let suppliedLimit = 12
 private let textLimit = 300
+/// One model call may take this long. Past it the call is cancelled and `tag` throws, so the queue counts a failure and moves on.
+private let tagTimeoutSeconds: UInt64 = 60
+
+final class TaggingTimeoutException: Exception {
+  override var reason: String { "the model did not answer within \(tagTimeoutSeconds) s" }
+}
+
+/// Runs `operation`; if it has not finished after `seconds`, cancels it and throws `TaggingTimeoutException` at once
+/// (without waiting for an operation that ignores the cancellation).
+private func withTimeout<T>(seconds: UInt64, _ operation: @escaping () async throws -> T) async throws -> T {
+  try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
+    let lock = NSLock()
+    var finished = false
+    func firstFinish() -> Bool {
+      lock.lock()
+      defer { lock.unlock() }
+      if finished { return false }
+      finished = true
+      return true
+    }
+    let work = Task {
+      do {
+        let value = try await operation()
+        if firstFinish() { continuation.resume(returning: value) }
+      } catch {
+        if firstFinish() { continuation.resume(throwing: error) }
+      }
+    }
+    Task {
+      try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+      if firstFinish() {
+        work.cancel()
+        continuation.resume(throwing: TaggingTimeoutException())
+      }
+    }
+  }
+}
 
 private let rulesJa = """
 
@@ -22,13 +59,14 @@ private let rulesNeutral = "You are a librarian filing documents. Pick the one s
 
 @available(iOS 26.0, *)
 private func schema(topics: [String]) throws -> GenerationSchema {
+  // `Name` is defined once, in `dependencies`; the array refers to it by name.
   let name = DynamicGenerationSchema(name: "Name", description: nil, properties: [
     .init(name: "name", description: "ページの文章にそのまま書かれている固有の名前（30文字以内）。言い換えや翻訳をしない", schema: DynamicGenerationSchema(type: String.self)),
     .init(name: "kind", description: "名前の種類。人物・場所・作品・料理・製品・言語やツール・組織・出来事・生き物のどれでもなければ other", schema: DynamicGenerationSchema(name: "Kind", anyOf: kinds)),
   ])
   let root = DynamicGenerationSchema(name: "Tagged", description: nil, properties: [
     .init(name: "topic", description: "最も近い大分類を1つ", schema: DynamicGenerationSchema(name: "Topic", anyOf: topics)),
-    .init(name: "names", description: "ページが扱う具体的な固有名を1〜3個", schema: DynamicGenerationSchema(arrayOf: name, minimumElements: 1, maximumElements: 3)),
+    .init(name: "names", description: "ページが扱う具体的な固有名を1〜3個", schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(referenceTo: "Name"), minimumElements: 1, maximumElements: 3)),
   ])
   return try GenerationSchema(root: root, dependencies: [name])
 }
@@ -106,14 +144,20 @@ public class FmTaggerModule: Module {
       return ["state": "unsupported", "reason": "iOS < 26"]
     }
 
-    // { status: "ok", topic, names: [{ name, kind }], retried } or { status: "refused" | "unavailable", reason, retried }. Other failures throw.
+    // { status: "ok", topic, names: [{ name, kind }], retried } or { status: "refused" | "unavailable" | "timeout" (no answer within 60 s), reason, retried }. Other failures throw.
     AsyncFunction("tag") { (title: String, description: String, firstParagraph: String, pageTags: [String], hashtags: [String],
                             topics: [String], guide: String) async throws -> [String: Any] in
       guard #available(iOS 26.0, *) else {
         return ["status": "unavailable", "reason": "iOS < 26", "retried": false]
       }
-      return try await runTagging(title: title, description: description, firstParagraph: firstParagraph, pageTags: pageTags,
-                                  hashtags: hashtags, topics: topics, guide: guide)
+      do {
+        return try await withTimeout(seconds: tagTimeoutSeconds) {
+          try await runTagging(title: title, description: description, firstParagraph: firstParagraph, pageTags: pageTags,
+                               hashtags: hashtags, topics: topics, guide: guide)
+        }
+      } catch let e as TaggingTimeoutException {
+        return ["status": "timeout", "reason": e.reason, "retried": false]
+      }
     }
   }
 }

@@ -19,7 +19,7 @@ import { getModelAvailability, ModelError, queryTagging, type ModelAvailability,
 import { TOPICS } from './topics';
 
 /** Version of the tagging rules (the list, the prompt, the checks). Raise it to tag the older items again. */
-export const TAG_VERSION = 1;
+export const TAG_VERSION = 2;
 
 export interface TagModel {
   availability(): Promise<ModelAvailability>;
@@ -31,7 +31,7 @@ const deviceModel: TagModel = { availability: getModelAvailability, query: query
 export interface TagQueue {
   /** Starts (or continues) tagging. Resolves when nothing is left to do, the app left the foreground, or the model cannot be used. */
   start(): Promise<void>;
-  /** The app left the foreground: no new item is started. The one in progress is finished and saved. */
+  /** The app left the foreground: no new item is started. The one in progress is finished and saved. Also lets a run that ended on a timeout start again. */
   stop(): void;
 }
 
@@ -39,6 +39,8 @@ export interface TagQueueOptions {
   db: SQLiteDatabase;
   /** Called after each item is saved. */
   onUpdated: () => void;
+  /** Called at once when an item is left waiting in this run (its page could not be fetched, or the model timed out). */
+  onStalled?: () => void;
   model?: TagModel;
   /** The requests of the material backfill (only `get` is used; a thumbnail is never fetched). */
   io?: (id: string, signal: AbortSignal) => Pick<MetaIo, 'get'>;
@@ -64,9 +66,11 @@ const needsBackfill = (item: UntaggedItem) =>
 const hasMaterial = (m: TagMaterial) =>
   m.title !== '' || m.description !== '' || m.firstParagraph !== '' || m.pageTags.length > 0 || m.hashtags.length > 0;
 
-export function createTagQueue({ db, onUpdated, model = deviceModel, io = ioFor, topics = TOPICS }: TagQueueOptions): TagQueue {
+export function createTagQueue({ db, onUpdated, onStalled = () => {}, model = deviceModel, io = ioFor, topics = TOPICS }: TagQueueOptions): TagQueue {
   let running: Promise<void> | null = null;
   let active = false;
+  /** The model timed out: no model call is made again until the app has left the foreground. */
+  let halted = false;
 
   /** Tags one item. Returns false when the model cannot be used now (the run ends), true otherwise. */
   async function tagOne(item: UntaggedItem, failedNow: Set<string>): Promise<boolean> {
@@ -89,6 +93,16 @@ export function createTagQueue({ db, onUpdated, model = deviceModel, io = ioFor,
       await saveTags(db, item.id, { topic: checked.topic, names: checked.names, status: 'done', version: TAG_VERSION });
       return true;
     } catch (e) {
+      if (e instanceof ModelError && e.code === 'timeout') {
+        // The native call may still be running and a new call would queue behind it, so the pass ends. The timeout counts
+        // as one attempt: an item that always times out is given up after three sessions and no longer halts the cards after it.
+        const result = await recordTagFailure(db, item.id, TAG_VERSION);
+        const count = result ? `${result.failures}${result.status === 'failed' ? ', given up' : ''}` : 'item gone';
+        console.warn(`tagging paused (${count}): ${item.id}: ${e.message}`);
+        halted = true;
+        onStalled();
+        return false;
+      }
       if (e instanceof ModelError && e.code === 'unavailable') {
         console.warn(`tagging stopped: ${e.message}`);
         return false;
@@ -97,6 +111,7 @@ export function createTagQueue({ db, onUpdated, model = deviceModel, io = ioFor,
       if (e instanceof TransientError) {
         // The network stopped the backfill: not a tagging failure. The item is tried again at the next launch.
         console.warn(`tagging waits for the page: ${item.url}: ${e.message}`);
+        onStalled();
         return true;
       }
       const result = await recordTagFailure(db, item.id, TAG_VERSION);
@@ -121,6 +136,7 @@ export function createTagQueue({ db, onUpdated, model = deviceModel, io = ioFor,
 
   return {
     start() {
+      if (halted) return Promise.resolve();
       active = true;
       running ??= run().finally(() => {
         running = null;
@@ -129,6 +145,7 @@ export function createTagQueue({ db, onUpdated, model = deviceModel, io = ioFor,
     },
     stop() {
       active = false;
+      halted = false;
     },
   };
 }

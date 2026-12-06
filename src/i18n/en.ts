@@ -34,6 +34,10 @@ export const en: typeof ja = {
   interestSliderValue: (date) => `Up to ${date}`,
   interestOrganizing: 'Organizing…',
   interestOrganizingProgress: (done, total) => `Organizing ${done} / ${total}`,
+  interestWaiting: (waiting, failed) =>
+    failed > 0 ? `${waiting} waiting ・ ${failed} failed` : `${waiting} waiting, will retry later`,
+  interestFailed: (failed) => `${failed} couldn't be organized`,
+  interestSkipped: 'These cards have nothing to organize from',
   fetchFailed: "Couldn't load details",
   fetchRetry: "Will try loading details again later",
   emptyTitle: 'Stick what you see here',

@@ -32,6 +32,10 @@ export const ja = {
   interestSliderValue: (date: string) => `${date}まで`,
   interestOrganizing: '整理中',
   interestOrganizingProgress: (done: number, total: number) => `整理中 ${done} / ${total}`,
+  interestWaiting: (waiting: number, failed: number) =>
+    failed > 0 ? `整理待ち ${waiting}枚 ・ 失敗 ${failed}枚` : `整理待ち ${waiting}枚、あとでやり直します`,
+  interestFailed: (failed: number) => `${failed}枚は整理できませんでした`,
+  interestSkipped: '整理できる情報のあるカードがありません',
   fetchFailed: '情報を取得できませんでした',
   fetchRetry: '情報の取得は、あとでやり直します',
   emptyTitle: '見たものを、ここに貼っていこう',

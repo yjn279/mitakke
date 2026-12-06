@@ -22,9 +22,9 @@ export interface TopicDef {
   hint: string;
 }
 
-export type ModelErrorCode = 'unavailable' | 'refused' | 'failed';
+export type ModelErrorCode = 'unavailable' | 'refused' | 'timeout' | 'failed';
 
-/** `refused`: the model declined the page, also after the retry. `unavailable`: the model cannot be used now. `failed`: anything else. */
+/** `refused`: the model declined the page, also after the retry. `unavailable`: the model cannot be used now. `timeout`: no answer within 60 s (the native call may still be running). `failed`: anything else. */
 export class ModelError extends Error {
   readonly code: ModelErrorCode;
   constructor(code: ModelErrorCode, message: string) {
@@ -36,7 +36,7 @@ export class ModelError extends Error {
 
 type NativeTag =
   | { status: 'ok'; topic: string; names: { name: string; kind: string }[]; retried: boolean }
-  | { status: 'refused' | 'unavailable'; reason: string; retried: boolean };
+  | { status: 'refused' | 'unavailable' | 'timeout'; reason: string; retried: boolean };
 
 interface NativeModule {
   availability(): Promise<ModelAvailability>;
