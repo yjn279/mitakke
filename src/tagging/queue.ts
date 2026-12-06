@@ -19,7 +19,7 @@ import { getModelAvailability, ModelError, queryTagging, type ModelAvailability,
 import { TOPICS } from './topics';
 
 /** Version of the tagging rules (the list, the prompt, the checks). Raise it to tag the older items again. */
-export const TAG_VERSION = 1;
+export const TAG_VERSION = 2;
 
 export interface TagModel {
   availability(): Promise<ModelAvailability>;

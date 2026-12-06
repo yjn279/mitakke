@@ -59,13 +59,14 @@ private let rulesNeutral = "You are a librarian filing documents. Pick the one s
 
 @available(iOS 26.0, *)
 private func schema(topics: [String]) throws -> GenerationSchema {
+  // `Name` is defined once, in `dependencies`; the array refers to it by name.
   let name = DynamicGenerationSchema(name: "Name", description: nil, properties: [
     .init(name: "name", description: "ページの文章にそのまま書かれている固有の名前（30文字以内）。言い換えや翻訳をしない", schema: DynamicGenerationSchema(type: String.self)),
     .init(name: "kind", description: "名前の種類。人物・場所・作品・料理・製品・言語やツール・組織・出来事・生き物のどれでもなければ other", schema: DynamicGenerationSchema(name: "Kind", anyOf: kinds)),
   ])
   let root = DynamicGenerationSchema(name: "Tagged", description: nil, properties: [
     .init(name: "topic", description: "最も近い大分類を1つ", schema: DynamicGenerationSchema(name: "Topic", anyOf: topics)),
-    .init(name: "names", description: "ページが扱う具体的な固有名を1〜3個", schema: DynamicGenerationSchema(arrayOf: name, minimumElements: 1, maximumElements: 3)),
+    .init(name: "names", description: "ページが扱う具体的な固有名を1〜3個", schema: DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(referenceTo: "Name"), minimumElements: 1, maximumElements: 3)),
   ])
   return try GenerationSchema(root: root, dependencies: [name])
 }
