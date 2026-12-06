@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSyncExternalStore } from 'react';
 
 import { palette, spacing } from '../theme';
@@ -23,7 +23,7 @@ export function TagDiagPanel() {
   const shown = cards.slice(0, MAX_CARDS);
   return (
     <View style={styles.panel} pointerEvents="none">
-      <Text style={styles.heading}>{DIAG_MARKER} ・ model {availability ?? 'not read yet'}</Text>
+      <Text style={styles.heading}>{DIAG_MARKER} ・ iOS {Platform.Version} ・ model {availability ?? 'not read yet'}</Text>
       {shown.length === 0 ? <Text style={styles.line}>no card tagged yet this session</Text> : shown.flatMap((card) => cardLines(card).map((line, i) => (
         <Text key={`${card.id}-${i}`} style={[styles.line, i === 0 && styles.first]} numberOfLines={3}>{line}</Text>
       )))}
